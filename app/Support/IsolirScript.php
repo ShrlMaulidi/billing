@@ -7,11 +7,16 @@ namespace App\Support;
  *
  * Pelanggan isolir = IP di address-list ISOLIR (PPPoE/Hotspot otomatis lewat profile isolir, Static manual).
  * HTTP diarahkan lewat web proxy ke halaman isolir billing; lalu lintas lain diblokir kecuali DNS
- * dan alamat di ISOLIR-ALLOW. Semua aturan diberi comment TAG sehingga aman di-paste ulang.
+ * dan alamat di ISOLIR-ALLOW. Comment tiap aturan = TAG + keterangan fungsinya (mis. "isolir-mss: izinkan DNS (UDP)")
+ * agar mudah dipahami di Winbox. Aturan lama dicari dengan awalan TAG, jadi aman di-paste ulang, termasuk di atas
+ * script versi lama yang comment-nya persis TAG.
  */
 class IsolirScript
 {
     private const TAG = 'isolir-mss';
+
+    /** Cari semua aturan buatan template: comment diawali TAG. */
+    private const CARI = 'find where comment~"^'.self::TAG.'"';
 
     /**
      * @param  array{profile: string, jaringan: string, port_proxy: int, url_isolir: string, alamat_izin: array<int, string>}  $opsi
@@ -48,7 +53,7 @@ class IsolirScript
             '# 5. IP pool & PPP profile isolir (nama profile = "Profile Isolir" di menu Router billing)',
             $this->upsert('/ip pool', $profile, "ranges=$range"),
             $this->upsert('/ppp profile', $profile, "local-address=$gateway remote-address=$profile address-list=ISOLIR"),
-            "/ip firewall nat add chain=srcnat src-address=$cidr action=masquerade comment=\"".self::TAG.'"',
+            $this->masquerade($cidr),
         ]);
     }
 
@@ -64,8 +69,14 @@ class IsolirScript
             '# 5. IP pool & Hotspot user profile isolir; pindahkan user hotspot ke profile ini untuk mengisolir',
             $this->upsert('/ip pool', $profile, "ranges=$range"),
             $this->upsert('/ip hotspot user profile', $profile, "address-pool=$profile address-list=ISOLIR"),
-            "/ip firewall nat add chain=srcnat src-address=$cidr action=masquerade comment=\"".self::TAG.'"',
+            $this->masquerade($cidr),
         ]);
+    }
+
+    /** NAT agar jaringan pool isolir tetap bisa keluar ke billing dan DNS. */
+    private function masquerade(string $cidr): string
+    {
+        return "/ip firewall nat add chain=srcnat src-address=$cidr action=masquerade {$this->komentar('masquerade jaringan isolir')}";
     }
 
     /** @return array<int, string> */
@@ -73,7 +84,7 @@ class IsolirScript
     {
         return [
             "# ===== Template isolir MSS - $metode =====",
-            '# Paste di New Terminal MikroTik. Aman di-paste ulang (aturan lama ber-comment "'.self::TAG.'" dihapus dulu).',
+            '# Paste di New Terminal MikroTik. Aman di-paste ulang (aturan lama yang comment-nya diawali "'.self::TAG.'" dihapus dulu).',
             '# Halaman isolir: '.$this->opsi['url_isolir'],
             '',
         ];
@@ -91,66 +102,76 @@ class IsolirScript
         // Tujuan redirect ditulis tanpa skema: RouterOS v6 & v7 menambahkan http:// sendiri
         // (https://host/isolir di v7 menjadi http://https//host/isolir)
         $tujuan = preg_replace('#^https?://#', '', $this->opsi['url_isolir']);
-        $tag = 'comment="'.self::TAG.'"';
+        $cari = self::CARI;
 
         $izin = array_map(
-            fn ($alamat) => "/ip firewall address-list add list=ISOLIR-ALLOW address={$this->q($alamat)} $tag",
+            fn ($alamat) => "/ip firewall address-list add list=ISOLIR-ALLOW address={$this->q($alamat)} {$this->komentar('boleh diakses saat isolir')}",
             array_values(array_unique([$hostBilling, ...$this->opsi['alamat_izin']])),
         );
         // Urutan akhir di firewall: accept izin & DNS → reject TCP → drop sisanya; proxy hanya untuk pelanggan isolir
         $blokir = [
-            'chain=forward src-address-list=ISOLIR dst-address-list=ISOLIR-ALLOW action=accept',
-            'chain=forward src-address-list=ISOLIR protocol=udp dst-port=53 action=accept',
-            'chain=forward src-address-list=ISOLIR protocol=tcp dst-port=53 action=accept',
-            'chain=forward src-address-list=ISOLIR protocol=tcp action=reject reject-with=tcp-reset',
-            'chain=forward src-address-list=ISOLIR action=drop',
-            "chain=input src-address-list=ISOLIR protocol=tcp dst-port=$port action=accept",
-            "chain=input protocol=tcp dst-port=$port action=drop",
+            ['chain=forward src-address-list=ISOLIR dst-address-list=ISOLIR-ALLOW action=accept', 'izinkan billing dan alamat tambahan'],
+            ['chain=forward src-address-list=ISOLIR protocol=udp dst-port=53 action=accept', 'izinkan DNS (UDP)'],
+            ['chain=forward src-address-list=ISOLIR protocol=tcp dst-port=53 action=accept', 'izinkan DNS (TCP)'],
+            ['chain=forward src-address-list=ISOLIR protocol=tcp action=reject reject-with=tcp-reset', 'tolak TCP lain (HTTPS, aplikasi, game)'],
+            ['chain=forward src-address-list=ISOLIR action=drop', 'blokir sisa lalu lintas'],
+            ["chain=input src-address-list=ISOLIR protocol=tcp dst-port=$port action=accept", 'pelanggan isolir boleh ke web proxy'],
+            ["chain=input protocol=tcp dst-port=$port action=drop", 'tutup web proxy dari luar'],
         ];
 
         return [
             '# 1. Alamat yang tetap boleh diakses pelanggan isolir (billing + tambahan)',
-            "/ip firewall address-list remove [find $tag]",
+            "/ip firewall address-list remove [$cari]",
             ...$izin,
             '',
             '# 2. Web proxy: semua halaman HTTP diarahkan ke halaman isolir',
             "/ip proxy set enabled=yes port=$port",
-            "/ip proxy access remove [find $tag]",
-            "/ip proxy access add dst-host={$this->q($hostBilling)} action=allow $tag",
+            "/ip proxy access remove [$cari]",
+            "/ip proxy access add dst-host={$this->q($hostBilling)} action=allow {$this->komentar('halaman billing boleh dibuka')}",
             $this->perVersi(
-                v6: "/ip proxy access add action=deny redirect-to={$this->q($tujuan)} $tag",
-                v7: "/ip proxy access add action=redirect action-data={$this->q($tujuan)} $tag",
+                v6: "/ip proxy access add action=deny redirect-to={$this->q($tujuan)} {$this->komentar('arahkan ke halaman isolir')}",
+                v7: "/ip proxy access add action=redirect action-data={$this->q($tujuan)} {$this->komentar('arahkan ke halaman isolir')}",
             ),
             $this->keAtas('/ip proxy access'),
             '',
             '# 3. Arahkan HTTP pelanggan isolir ke web proxy',
-            "/ip firewall nat remove [find $tag]",
-            $this->diAtas('/ip firewall nat', "chain=dstnat src-address-list=ISOLIR dst-address-list=!ISOLIR-ALLOW protocol=tcp dst-port=80 action=redirect to-ports=$port"),
+            "/ip firewall nat remove [$cari]",
+            $this->diAtas(
+                '/ip firewall nat',
+                "chain=dstnat src-address-list=ISOLIR dst-address-list=!ISOLIR-ALLOW protocol=tcp dst-port=80 action=redirect to-ports=$port",
+                'HTTP pelanggan isolir ke web proxy',
+            ),
             '',
             '# 4. Blokir akses lain pelanggan isolir (HTTPS, aplikasi, game) kecuali DNS & alamat yang diizinkan',
-            "/ip firewall filter remove [find $tag]",
+            "/ip firewall filter remove [$cari]",
             // Tiap aturan disisipkan paling atas, jadi ditulis terbalik agar urutan akhirnya sesuai $blokir
-            ...array_map(fn ($aturan) => $this->diAtas('/ip firewall filter', $aturan), array_reverse($blokir)),
+            ...array_map(fn (array $baris) => $this->diAtas('/ip firewall filter', ...$baris), array_reverse($blokir)),
         ];
     }
 
-    /** Tambah aturan di atas aturan non-dinamis pertama (atau biasa bila daftar masih kosong). */
-    private function diAtas(string $menu, string $aturan): string
+    /** Comment aturan: TAG + keterangan fungsinya, mis. comment="isolir-mss: izinkan DNS (UDP)". */
+    private function komentar(string $keterangan): string
     {
-        $add = "$menu add $aturan comment=\"".self::TAG.'"';
+        return 'comment='.$this->q(self::TAG.': '.$keterangan);
+    }
+
+    /** Tambah aturan di atas aturan non-dinamis pertama (atau biasa bila daftar masih kosong). */
+    private function diAtas(string $menu, string $aturan, string $keterangan): string
+    {
+        $add = "$menu add $aturan {$this->komentar($keterangan)}";
 
         return "{ :local r [$menu find where dynamic=no]; :if ([:len \$r] > 0) do={ $add place-before=[:pick \$r 0] } else={ $add } }";
     }
 
     /**
-     * Pindahkan aturan ber-TAG ke paling atas daftar, urutannya tetap. Dipakai untuk proxy access yang dicek
+     * Pindahkan aturan yang comment-nya diawali TAG ke paling atas daftar, urutannya tetap. Dipakai untuk proxy access yang dicek
      * berurutan (aturan pertama yang cocok menang), agar sisa aturan isolir lama tidak mendahului.
      */
     private function keAtas(string $menu): string
     {
         $tag = self::TAG;
 
-        return "{ :local lain [$menu find where comment!=\"$tag\"]; :if ([:len \$lain] > 0) do={ $menu move [$menu find where comment=\"$tag\"] destination=[:pick \$lain 0] } }";
+        return "{ :local lain [$menu find where !(comment~\"^$tag\")]; :if ([:len \$lain] > 0) do={ $menu move [$menu ".self::CARI.'] destination=[:pick $lain 0] } }';
     }
 
     /**

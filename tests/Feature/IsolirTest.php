@@ -53,16 +53,16 @@ class IsolirTest extends TestCase
     {
         $script = $this->script(['alamat_izin' => "checkout.xendit.co\ntripay.co.id"])['pppoe'];
 
-        $this->assertStringContainsString('/ip firewall address-list add list=ISOLIR-ALLOW address="38.44.252.4" comment="isolir-mss"', $script);
+        $this->assertStringContainsString('/ip firewall address-list add list=ISOLIR-ALLOW address="38.44.252.4" comment="isolir-mss: boleh diakses saat isolir"', $script);
         $this->assertStringContainsString('address="checkout.xendit.co"', $script);
         $this->assertStringContainsString('/ip proxy set enabled=yes port=8099', $script);
         // v7 tidak mengenal redirect-to, jadi tiap versi dapat perintahnya sendiri lewat :parse
         $this->assertStringContainsString(':if ([:pick [/system resource get version] 0 1] = "6")', $script);
-        $this->assertStringContainsString('[:parse "/ip proxy access add action=deny redirect-to=\"38.44.252.4/isolir\" comment=\"isolir-mss\""]', $script);
-        $this->assertStringContainsString('[:parse "/ip proxy access add action=redirect action-data=\"38.44.252.4/isolir\" comment=\"isolir-mss\""]', $script);
+        $this->assertStringContainsString('[:parse "/ip proxy access add action=deny redirect-to=\"38.44.252.4/isolir\" comment=\"isolir-mss: arahkan ke halaman isolir\""]', $script);
+        $this->assertStringContainsString('[:parse "/ip proxy access add action=redirect action-data=\"38.44.252.4/isolir\" comment=\"isolir-mss: arahkan ke halaman isolir\""]', $script);
         $this->assertStringNotContainsString('redirect-to="', $script);
         // Proxy access dicek berurutan: aturan isolir dipindah ke atas sisa aturan lama (mis. ebilling) setelah dibuat
-        $pindahKeAtas = '{ :local lain [/ip proxy access find where comment!="isolir-mss"]; :if ([:len $lain] > 0) do={ /ip proxy access move [/ip proxy access find where comment="isolir-mss"] destination=[:pick $lain 0] } }';
+        $pindahKeAtas = '{ :local lain [/ip proxy access find where !(comment~"^isolir-mss")]; :if ([:len $lain] > 0) do={ /ip proxy access move [/ip proxy access find where comment~"^isolir-mss"] destination=[:pick $lain 0] } }';
         $this->assertStringContainsString($pindahKeAtas, $script);
         $this->assertLessThan(strpos($script, $pindahKeAtas), strpos($script, 'action=redirect action-data='));
         $this->assertStringContainsString('chain=dstnat src-address-list=ISOLIR dst-address-list=!ISOLIR-ALLOW protocol=tcp dst-port=80 action=redirect to-ports=8099', $script);
@@ -76,6 +76,22 @@ class IsolirTest extends TestCase
             strpos($script, 'dst-address-list=ISOLIR-ALLOW action=accept'),
             strpos($script, 'src-address-list=ISOLIR action=drop'),
         );
+    }
+
+    public function test_rule_comments_explain_their_purpose_and_repaste_removes_rules_by_tag_prefix(): void
+    {
+        $script = $this->script()['pppoe'];
+
+        // Comment yang diawali tag juga mencakup script versi lama yang comment-nya persis "isolir-mss"
+        foreach (['/ip firewall address-list', '/ip proxy access', '/ip firewall nat', '/ip firewall filter'] as $menu) {
+            $this->assertStringContainsString("$menu remove [find where comment~\"^isolir-mss\"]", $script);
+        }
+        $this->assertStringContainsString('chain=forward src-address-list=ISOLIR protocol=udp dst-port=53 action=accept comment="isolir-mss: izinkan DNS (UDP)"', $script);
+        $this->assertStringContainsString('chain=input protocol=tcp dst-port=8099 action=drop comment="isolir-mss: tutup web proxy dari luar"', $script);
+        $this->assertStringContainsString('action=redirect to-ports=8099 comment="isolir-mss: HTTP pelanggan isolir ke web proxy"', $script);
+        $this->assertStringContainsString('action=masquerade comment="isolir-mss: masquerade jaringan isolir"', $script);
+        $this->assertStringNotContainsString('comment="isolir-mss"', $script);
+        $this->assertStringNotContainsString('comment=\"isolir-mss\"', $script);
     }
 
     public function test_hotspot_and_static_scripts_use_their_own_isolation_step(): void

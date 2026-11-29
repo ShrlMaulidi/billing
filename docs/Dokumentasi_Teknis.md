@@ -641,7 +641,8 @@ Cara kerja script:
 - HTTP pelanggan terisolir diarahkan lewat web proxy router ke halaman `/isolir`.
 - Aturan NAT, filter, dan proxy access isolir ditaruh paling atas, supaya sisa aturan isolir lama (mis. ebilling) tidak mendahului.
 - Lalu lintas lain diblokir, kecuali DNS dan alamat di `ISOLIR-ALLOW`.
-- Semua aturan diberi comment `isolir-mss`, sehingga aman di-paste ulang.
+- Comment tiap aturan diawali `isolir-mss` lalu keterangan fungsinya (mis. `isolir-mss: izinkan DNS (UDP)`), supaya mudah dipahami di Winbox.
+- Sebelum menambah, script menghapus aturan yang comment-nya diawali `isolir-mss` (`find where comment~"^isolir-mss"`), sehingga aman di-paste ulang dan tidak dobel, termasuk di router yang masih memakai script versi lama.
 
 Opsi form (`POST /isolir/script`): nama profile isolir, jaringan isolir (IPv4/prefix 16–29), port proxy (1024–65535), URL halaman isolir, alamat yang diizinkan (domain/IP/prefix). Isi halaman isolir disimpan lewat `PUT /isolir/pengaturan` ke tabel `pengaturan`.
 
