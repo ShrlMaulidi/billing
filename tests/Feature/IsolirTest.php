@@ -54,7 +54,7 @@ class IsolirTest extends TestCase
         $script = $this->script(['alamat_izin' => "checkout.xendit.co\ntripay.co.id"])['pppoe'];
 
         $this->assertStringContainsString('/ip firewall address-list add list=ISOLIR-ALLOW address="38.44.252.4" comment="isolir-mss: boleh diakses saat isolir"', $script);
-        $this->assertStringContainsString('address="checkout.xendit.co"', $script);
+        $this->assertStringContainsString(':local a "checkout.xendit.co";', $script);
         $this->assertStringContainsString('/ip proxy set enabled=yes port=8099', $script);
         // v7 tidak mengenal redirect-to, jadi tiap versi dapat perintahnya sendiri lewat :parse
         $this->assertStringContainsString(':if ([:pick [/system resource get version] 0 1] = "6")', $script);
@@ -92,6 +92,20 @@ class IsolirTest extends TestCase
         $this->assertStringContainsString('action=masquerade comment="isolir-mss: masquerade jaringan isolir"', $script);
         $this->assertStringNotContainsString('comment="isolir-mss"', $script);
         $this->assertStringNotContainsString('comment=\"isolir-mss\"', $script);
+    }
+
+    public function test_domain_address_falls_back_to_resolved_ip_on_routers_without_dns_name_support(): void
+    {
+        $script = $this->script(['url_isolir' => 'https://billing.example.net/isolir'])['pppoe'];
+
+        $this->assertStringContainsString(
+            '{ :local a "billing.example.net"; '
+            .':do { /ip firewall address-list add list=ISOLIR-ALLOW address=$a comment="isolir-mss: boleh diakses saat isolir" } '
+            .'on-error={ :do { /ip firewall address-list add list=ISOLIR-ALLOW address=[:resolve $a] comment="isolir-mss: boleh diakses saat isolir, IP dari billing.example.net" } '
+            .'on-error={ :put "ISOLIR-ALLOW: $a gagal di-resolve, tambahkan IP-nya manual" } } }',
+            $script,
+        );
+        $this->assertStringNotContainsString('address="billing.example.net"', $script);
     }
 
     public function test_hotspot_and_static_scripts_use_their_own_isolation_step(): void

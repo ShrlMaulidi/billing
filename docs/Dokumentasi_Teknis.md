@@ -641,6 +641,7 @@ Cara kerja script:
 - HTTP pelanggan terisolir diarahkan lewat web proxy router ke halaman `/isolir`.
 - Aturan NAT, filter, dan proxy access isolir ditaruh paling atas, supaya sisa aturan isolir lama (mis. ebilling) tidak mendahului.
 - Lalu lintas lain diblokir, kecuali DNS dan alamat di `ISOLIR-ALLOW`.
+- Domain di `ISOLIR-ALLOW` (termasuk domain billing) dicoba apa adanya. RouterOS di bawah 6.36 hanya menerima IP, jadi bila ditolak, domain di-resolve sekali saat paste lewat `:resolve` (comment `..., IP dari <domain>`). Bila IP server berubah, paste ulang script di router tersebut.
 - Comment tiap aturan diawali `isolir-mss` lalu keterangan fungsinya (mis. `isolir-mss: izinkan DNS (UDP)`), supaya mudah dipahami di Winbox.
 - Sebelum menambah, script menghapus aturan yang comment-nya diawali `isolir-mss` (`find where comment~"^isolir-mss"`), sehingga aman di-paste ulang dan tidak dobel, termasuk di router yang masih memakai script versi lama.
 

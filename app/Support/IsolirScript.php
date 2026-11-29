@@ -105,7 +105,7 @@ class IsolirScript
         $cari = self::CARI;
 
         $izin = array_map(
-            fn ($alamat) => "/ip firewall address-list add list=ISOLIR-ALLOW address={$this->q($alamat)} {$this->komentar('boleh diakses saat isolir')}",
+            $this->izinkan(...),
             array_values(array_unique([$hostBilling, ...$this->opsi['alamat_izin']])),
         );
         // Urutan akhir di firewall: accept izin & DNS → reject TCP → drop sisanya; proxy hanya untuk pelanggan isolir
@@ -147,6 +147,25 @@ class IsolirScript
             // Tiap aturan disisipkan paling atas, jadi ditulis terbalik agar urutan akhirnya sesuai $blokir
             ...array_map(fn (array $baris) => $this->diAtas('/ip firewall filter', ...$baris), array_reverse($blokir)),
         ];
+    }
+
+    /**
+     * Tambah alamat ke ISOLIR-ALLOW. IP/prefix ditulis langsung. Domain dicoba apa adanya (RouterOS 6.36+ me-resolve
+     * sendiri dan mengikuti perubahan IP); RouterOS lama hanya menerima IP dan menolaknya ("value of address expects
+     * range of ip addresses"), jadi domain di-resolve sekali saat paste lewat :resolve. Domain disimpan di variabel
+     * agar penolakan terjadi saat dijalankan dan bisa ditangkap on-error.
+     */
+    private function izinkan(string $alamat): string
+    {
+        $add = fn (string $nilai, string $keterangan) => "/ip firewall address-list add list=ISOLIR-ALLOW address=$nilai {$this->komentar($keterangan)}";
+
+        if (preg_match('#^\d{1,3}(\.\d{1,3}){3}(/\d{1,2})?$#', $alamat)) {
+            return $add($this->q($alamat), 'boleh diakses saat isolir');
+        }
+
+        return "{ :local a {$this->q($alamat)}; :do { {$add('$a', 'boleh diakses saat isolir')} }"
+            ." on-error={ :do { {$add('[:resolve $a]', "boleh diakses saat isolir, IP dari $alamat")} }"
+            .' on-error={ :put "ISOLIR-ALLOW: $a gagal di-resolve, tambahkan IP-nya manual" } } }';
     }
 
     /** Comment aturan: TAG + keterangan fungsinya, mis. comment="isolir-mss: izinkan DNS (UDP)". */
