@@ -52,7 +52,8 @@ class LaporanUjiSeederTest extends TestCase
     {
         $this->app['env'] = 'production';
 
-        $this->seed(LaporanUjiSeeder::class);
+        // --force melewati konfirmasi bawaan db:seed di production, sehingga yang diuji adalah penjaga di seeder sendiri
+        $this->artisan('db:seed', ['--class' => LaporanUjiSeeder::class, '--force' => true])->assertSuccessful();
 
         $this->assertDatabaseCount('pelanggan_instansi', 0);
     }
