@@ -27,7 +27,7 @@ Install semua ini sebelum menjalankan project:
 | Software | Versi minimal | Keterangan |
 |---|---|---|
 | **PHP** | **8.4.1** | Paket Symfony 8 di `composer.lock` butuh PHP ≥ 8.4.1. PHP 8.3 tidak bisa, walaupun `composer.json` masih menulis `^8.3` |
-| Ekstensi PHP | — | `ctype`, `dom`, `fileinfo`, `filter`, `hash`, `iconv`, `json`, `libxml`, `mbstring`, `openssl`, `pcre`, `session`, `tokenizer`, plus `pdo_mysql` (MySQL) atau `pdo_sqlite` (SQLite) |
+| Ekstensi PHP | — | `ctype`, `dom`, `fileinfo`, `filter`, `hash`, `iconv`, `json`, `libxml`, `mbstring`, `openssl`, `pcre`, `session`, `tokenizer`, `xmlreader`, `zip` (Import Excel), plus `pdo_mysql` (MySQL) atau `pdo_sqlite` (SQLite) |
 | **Composer** | 2.x | |
 | **Node.js** | **20.19** atau **22.12+** | Syarat Vite 8. Node 18 dan 21 tidak bisa |
 | npm | ikut Node.js | |

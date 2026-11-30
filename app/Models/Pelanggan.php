@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\URL;
 #[Table('pelanggan')]
 #[Fillable([
     'id_pelanggan', 'nama', 'tlp', 'nik', 'alamat', 'jns_tagihan', 'skema_tagihan', 'id_lokasi', 'id_area', 'id_paket', 'router_id', 'jns_koneksi',
-    'username_pppoe', 'ip_address', 'mac_address', 'tgl_registrasi', 'tgl_jatuh_tempo', 'ppn', 'sales_id',
+    'username_pppoe', 'ip_address', 'mac_address', 'tgl_registrasi', 'tgl_jatuh_tempo', 'tagihan_mulai', 'ppn', 'sales_id',
     'status', 'status_langganan', 'profile_asal', 'isolir_at',
 ])]
 class Pelanggan extends Model
@@ -46,6 +46,7 @@ class Pelanggan extends Model
         return [
             'tgl_registrasi' => 'date:Y-m-d',
             'tgl_jatuh_tempo' => 'integer',
+            'tagihan_mulai' => 'date:Y-m-d',
             'ppn' => 'boolean',
             'isolir_at' => 'datetime',
         ];
@@ -111,6 +112,7 @@ class Pelanggan extends Model
         $query->whereHas('paket', fn ($q) => $q->where('harga', '>', 0));
         $this->perJenisTagihan($query, $bulanTagihan, fn ($q, $pemakaian) => $q
             ->where(fn ($q) => $q->whereNull('tgl_registrasi')->orWhere('tgl_registrasi', '<', Carbon::parse($pemakaian)->addMonth()->toDateString()))
+            ->where(fn ($q) => $q->whereNull('tagihan_mulai')->orWhere('tagihan_mulai', '<=', $pemakaian))
             ->whereDoesntHave('pembayaran', fn ($p) => $p->where('periode', $pemakaian)));
     }
 
@@ -132,10 +134,27 @@ class Pelanggan extends Model
         return $this->jns_tagihan === 'pascabayar' ? Carbon::parse($bulanTagihan)->subMonth()->format('Y-m-d') : $bulanTagihan;
     }
 
-    /** Jumlah hari prorate (tanggal registrasi s/d akhir bulan, inklusif); null bila skema full atau registrasi tanggal 1. */
+    /**
+     * Periode pemakaian (Y-m-01) ditagih di billing ini: sejak bulan registrasi, dan untuk pelanggan pindahan (Import Excel)
+     * sejak tagihan_mulai karena pemakaian sebelumnya sudah dibayar di sistem lama. Aturan sama dengan scope belumLunas.
+     */
+    public function ditagihUntuk(string $pemakaian): bool
+    {
+        if ($this->tgl_registrasi && $this->tgl_registrasi->toDateString() >= Carbon::parse($pemakaian)->addMonth()->toDateString()) {
+            return false;
+        }
+
+        return ! $this->tagihan_mulai || $this->tagihan_mulai->toDateString() <= $pemakaian;
+    }
+
+    /**
+     * Jumlah hari prorate (tanggal registrasi s/d akhir bulan, inklusif); null bila skema full, registrasi tanggal 1,
+     * atau bulan registrasi sudah dibayar di sistem lama (pelanggan pindahan).
+     */
     public function hariProrate(): ?int
     {
-        if ($this->skema_tagihan !== 'prorate' || ! $this->tgl_registrasi || $this->tgl_registrasi->day === 1) {
+        if ($this->skema_tagihan !== 'prorate' || ! $this->tgl_registrasi || $this->tgl_registrasi->day === 1
+            || ! $this->ditagihUntuk($this->tgl_registrasi->format('Y-m-01'))) {
             return null;
         }
 
@@ -217,8 +236,8 @@ class Pelanggan extends Model
         foreach (range($jumlahBulan - 1, 0) as $mundur) {
             $bulanTagihan = today()->startOfMonth()->subMonths($mundur)->format('Y-m-d');
             $pemakaian = $this->periodePemakaian($bulanTagihan);
-            // Tagihan baru muncul untuk pemakaian sejak bulan registrasi
-            if ($this->tgl_registrasi && $this->tgl_registrasi->toDateString() >= Carbon::parse($pemakaian)->addMonth()->toDateString()) {
+            // Tagihan baru muncul untuk pemakaian sejak bulan registrasi (pelanggan pindahan: sejak tagihan_mulai)
+            if (! $this->ditagihUntuk($pemakaian)) {
                 continue;
             }
             if (! in_array($pemakaian, $dibayar, true)) {

@@ -120,7 +120,7 @@ class PelangganController extends Controller
                 'belum_lunas' => (clone $base)->belumLunas($periode)->count(),
                 'berhenti' => (int) $hitungStatus->berhenti,
                 'prorate' => (clone $base)->tap($kandidatProrate)->with('pembayaran:id,pelanggan_id,periode')
-                    ->get(['id', 'status', 'jns_tagihan', 'skema_tagihan', 'tgl_registrasi'])->filter->prorateBelumDibayar()->count(),
+                    ->get(['id', 'status', 'jns_tagihan', 'skema_tagihan', 'tgl_registrasi', 'tagihan_mulai'])->filter->prorateBelumDibayar()->count(),
             ],
             'periode' => $periode,
             'tahunBayar' => Pembayaran::tahunBayar(),

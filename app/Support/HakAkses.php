@@ -14,7 +14,7 @@ class HakAkses
 {
     public const SUPER_ADMIN = 'Super Admin';
 
-    public const AKSI = ['view' => 'Lihat', 'create' => 'Tambah', 'update' => 'Ubah', 'delete' => 'Hapus', 'export' => 'Export', 'approve' => 'Approve'];
+    public const AKSI = ['view' => 'Lihat', 'create' => 'Tambah', 'update' => 'Ubah', 'delete' => 'Hapus', 'export' => 'Export', 'import' => 'Import', 'approve' => 'Approve'];
 
     private const CRUD = ['view', 'create', 'update', 'delete'];
 
@@ -24,7 +24,7 @@ class HakAkses
         'dashboard_cabang' => ['Dashboard Cabang', '/dashboard-cabang', ['view', 'export']],
         'income_summary' => ['Income Summary', '/income-summary', ['view', 'export']],
         'data_pelanggan' => ['Data Klien (Reseller, Korporat, Instansi Pemerintah, Shafa.net) — khusus user pusat', '/data-pelanggan', self::CRUD],
-        'pelanggan.data' => ['Pelanggan › Data Pelanggan', '/pelanggan/data', [...self::CRUD, 'export']],
+        'pelanggan.data' => ['Pelanggan › Data Pelanggan (Import = tambah banyak pelanggan dari file Excel)', '/pelanggan/data', [...self::CRUD, 'export', 'import']],
         'pelanggan.on' => ['Pelanggan › Pelanggan On (Ubah = matikan/isolir)', '/pelanggan/on', ['view', 'update']],
         'pelanggan.off' => ['Pelanggan › Pelanggan Off (Ubah = nyalakan kembali)', '/pelanggan/off', ['view', 'update']],
         'pelanggan.lunas' => ['Pelanggan › Pelanggan Lunas', '/pelanggan/lunas', ['view']],

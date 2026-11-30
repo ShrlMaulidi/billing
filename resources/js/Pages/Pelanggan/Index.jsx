@@ -1,8 +1,9 @@
 import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, CheckSquare, Clipboard, Clock, DollarSign, FileText, Info, Power, WifiOff } from 'react-feather';
+import { Bell, CheckSquare, Clipboard, Clock, DollarSign, FileText, Info, Power, Upload, WifiOff } from 'react-feather';
 import { Button, Input, Modal, ModalBody, ModalFooter, ModalHeader, Spinner } from 'reactstrap';
 import CrudPage from '../../Components/CrudPage';
+import ImportPelanggan from '../../Components/ImportPelanggan';
 import IngatkanMassal, { alasanTidakBisa } from '../../Components/IngatkanMassal';
 import KirimTagihanWa from '../../Components/KirimTagihanWa';
 import { sumFooter } from '../../Components/DataTable';
@@ -169,6 +170,9 @@ export default function PelangganIndex({ filters, status, rows, jumlah, periode,
     const [riwayat, setRiwayat] = useState(null); // pelanggan yang riwayat pembayarannya dibuka
     const [kirimWa, setKirimWa] = useState(null); // pelanggan yang tagihannya dikirim via WhatsApp
     const [ingatkan, setIngatkan] = useState(false); // modal ingatkan banyak pelanggan sekaligus
+    const [importExcel, setImportExcel] = useState(false);
+    // Import Excel hanya di halaman yang punya tombol Tambah Pelanggan
+    const bisaImport = !TANPA_TAMBAH.includes(status) && bisa('pelanggan.data.import');
     const bisaKirimWa = KIRIM_WA.includes(status) && bisa('pelanggan.belum_lunas.update');
     const tombolWa = (p) => bisaKirimWa && (
         <ActionButton icon={Bell} color="warning"
@@ -259,8 +263,13 @@ export default function PelangganIndex({ filters, status, rows, jumlah, periode,
                     ...(status === 'belum_lunas' && { footer: sumFooter(['tagihan'], rupiah) }),
                     ...(lunas && { footer: totalLunas }),
                 }}
-                headerActions={(bayarMassal || bisaKirimWa) && (
+                headerActions={(bayarMassal || bisaKirimWa || bisaImport) && (
                     <>
+                        {bisaImport && (
+                            <Button color="primary" outline onClick={() => setImportExcel(true)}>
+                                <Upload size={14} className="me-1" />Import Excel
+                            </Button>
+                        )}
                         {bisaKirimWa && (
                             <Button color="warning" disabled={!barisDicentang.length} onClick={() => setIngatkan(true)}>
                                 <Bell size={14} className="me-1" />Ingatkan Terpilih{barisDicentang.length > 0 && ` (${barisDicentang.length})`}
@@ -436,6 +445,7 @@ export default function PelangganIndex({ filters, status, rows, jumlah, periode,
                 onSaved={() => { setDicentang(new Set()); reloadData(RELOAD); }} />
             <RiwayatPembayaran pelanggan={riwayat} onClose={() => setRiwayat(null)} onChanged={() => reloadData(RELOAD)} rekeningOptions={rekeningOptions} tahunBayar={tahunBayar} />
             {kirimWa && <KirimTagihanWa pelanggan={kirimWa} periode={kirimWa.bulan_wa} onTutup={(terkirim) => { setKirimWa(null); if (terkirim) reloadData(RELOAD); }} />}
+            {bisaImport && <ImportPelanggan isOpen={importExcel} toggle={() => setImportExcel(false)} onSelesai={() => reloadData(RELOAD)} />}
             {ingatkan && (
                 <IngatkanMassal rows={barisDicentang} onTutup={(adaTerkirim) => {
                     setIngatkan(false);

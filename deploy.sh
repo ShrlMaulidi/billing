@@ -14,6 +14,14 @@ grep -qE '^SESSION_SECURE_COOKIE=true$' .env || echo "! Peringatan: set SESSION_
 echo "→ Ambil kode terbaru"
 git -c safe.directory="$PWD" pull --ff-only origin main
 
+echo "→ Ekstensi PHP"
+# Import Excel pelanggan (openspout) butuh zip & xmlreader; tanpa ini composer install menolak memasang dependency
+if ! php -m | grep -qix zip || ! php -m | grep -qix xmlreader; then
+    echo "  memasang php8.4-zip & php8.4-xml"
+    apt-get update -qq
+    apt-get install -y -qq php8.4-zip php8.4-xml
+fi
+
 echo "→ Dependency PHP & build frontend"
 composer install --no-dev --optimize-autoloader --no-interaction
 npm ci --no-audit --no-fund

@@ -6,7 +6,7 @@ import PageHeader from '../../Components/PageHeader';
 import { ConfirmDialog, FormModal, SkeletonRows } from '../../Components/ui';
 import { api, notify, useBisa, useNavLoading } from '../../lib/ui';
 
-const ACTIONS = [['view', 'Lihat'], ['create', 'Tambah'], ['update', 'Ubah'], ['delete', 'Hapus'], ['export', 'Export'], ['approve', 'Approve']];
+const ACTIONS = [['view', 'Lihat'], ['create', 'Tambah'], ['update', 'Ubah'], ['delete', 'Hapus'], ['export', 'Export'], ['import', 'Import'], ['approve', 'Approve']];
 
 /** Matriks permission per role (spatie). Kolom yang tidak berlaku untuk suatu menu dinonaktifkan. */
 export default function HakAkses({ roles, selected, menus, permissions }) {
@@ -105,7 +105,7 @@ export default function HakAkses({ roles, selected, menus, permissions }) {
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {loading ? <SkeletonRows cols={8} rows={10} /> : menus.map((m) => (
+                                            {loading ? <SkeletonRows cols={9} rows={10} /> : menus.map((m) => (
                                                 <tr key={m.key}>
                                                     <td>{m.label}</td>
                                                     {ACTIONS.map(([a]) => (

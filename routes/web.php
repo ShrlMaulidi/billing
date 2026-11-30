@@ -10,6 +10,7 @@ use App\Http\Controllers\CekTagihanController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataPelangganController;
 use App\Http\Controllers\HakAksesController;
+use App\Http\Controllers\ImportPelangganController;
 use App\Http\Controllers\InfoPelangganController;
 use App\Http\Controllers\IsolirController;
 use App\Http\Controllers\KelolaDataController;
@@ -161,6 +162,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/pelanggan/berhenti', [PelangganController::class, 'index'])->defaults('status', 'berhenti')->middleware('permission:pelanggan.berhenti.view')->name('pelanggan.berhenti');
     Route::get('/pelanggan/prorate', [PelangganController::class, 'index'])->defaults('status', 'prorate')->middleware('permission:pelanggan.prorate.view')->name('pelanggan.prorate');
     Route::get('/pelanggan/off', [PelangganController::class, 'index'])->defaults('status', 'off')->middleware('permission:pelanggan.off.view')->name('pelanggan.off');
+    // Import Excel pelanggan pindahan (router tidak disentuh); simpan dipanggil berulang per beberapa baris
+    Route::prefix('/pelanggan/import')->name('pelanggan.import.')->middleware('permission:pelanggan.data.import')->controller(ImportPelangganController::class)->group(function () {
+        Route::get('/template', 'template')->middleware('throttle:20,1')->name('template');
+        Route::post('/pratinjau', 'pratinjau')->middleware('throttle:10,1')->name('pratinjau');
+        Route::post('/simpan', 'simpan')->middleware('throttle:240,1')->name('simpan');
+    });
     Route::post('/pelanggan', [PelangganController::class, 'store'])->middleware('permission:pelanggan.data.create')->name('pelanggan.store');
     Route::put('/pelanggan/{pelanggan}', [PelangganController::class, 'update'])->middleware('permission:pelanggan.data.update')->name('pelanggan.update');
     Route::delete('/pelanggan/{pelanggan}', [PelangganController::class, 'destroy'])->middleware('permission:pelanggan.data.delete')->name('pelanggan.destroy');

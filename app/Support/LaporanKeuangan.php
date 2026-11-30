@@ -110,8 +110,8 @@ class LaporanKeuangan
         return $pelanggan->map(fn (Pelanggan $pl) => self::baris('retail', "pelanggan-{$pl->id}", $pl->nama, $pl->lokasi?->nama_lokasi, $pl->id_lokasi,
             collect($periode)->map(function (string $bulanTagihan) use ($pl, $tarif) {
                 $pemakaian = $pl->periodePemakaian($bulanTagihan);
-                // Tagihan baru muncul untuk pemakaian sejak bulan registrasi (sama dengan scope belumLunas)
-                if ($pl->tgl_registrasi && $pl->tgl_registrasi->toDateString() >= Carbon::parse($pemakaian)->addMonth()->toDateString()) {
+                // Tagihan baru muncul untuk pemakaian sejak bulan registrasi / tagihan_mulai (sama dengan scope belumLunas)
+                if (! $pl->ditagihUntuk($pemakaian)) {
                     return null;
                 }
                 $bayar = $pl->pembayaran->firstWhere('periode', $pemakaian);
