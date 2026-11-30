@@ -196,6 +196,9 @@ Route::middleware('auth')->group(function () {
 
     // Aksi yang langsung menghubungi router dibatasi frekuensinya (lihat AppServiceProvider)
     Route::middleware('throttle:mikrotik')->group(function () {
+        // On/Off pelanggan yang dicentang, dipanggil berulang per beberapa pelanggan (lihat PelangganController::ON_OFF_PER_PERMINTAAN)
+        Route::post('/pelanggan/isolir-massal', [PelangganController::class, 'onOffMassal'])->defaults('aksi', 'isolir')->middleware('permission:pelanggan.on.update')->name('pelanggan.isolir-massal');
+        Route::post('/pelanggan/aktifkan-massal', [PelangganController::class, 'onOffMassal'])->defaults('aksi', 'aktifkan')->middleware('permission:pelanggan.off.update')->name('pelanggan.aktifkan-massal');
         Route::post('/pelanggan/{pelanggan}/isolir', [PelangganController::class, 'isolir'])->middleware('permission:pelanggan.on.update')->name('pelanggan.isolir');
         Route::post('/pelanggan/{pelanggan}/aktifkan', [PelangganController::class, 'aktifkan'])->middleware('permission:pelanggan.off.update')->name('pelanggan.aktifkan');
         Route::get('/pelanggan/akun-router/{router}', [PelangganController::class, 'akunRouter'])->middleware('permission:pelanggan.data.create|pelanggan.data.update')->name('pelanggan.akun-router');

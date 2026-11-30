@@ -5,6 +5,7 @@ import { Button, Input, Modal, ModalBody, ModalFooter, ModalHeader, Spinner } fr
 import CrudPage from '../../Components/CrudPage';
 import ImportPelanggan from '../../Components/ImportPelanggan';
 import IngatkanMassal, { alasanTidakBisa } from '../../Components/IngatkanMassal';
+import OnOffMassal from '../../Components/OnOffMassal';
 import KirimTagihanWa from '../../Components/KirimTagihanWa';
 import { sumFooter } from '../../Components/DataTable';
 import { BayarMassal, FormPembayaran, JENIS_TAGIHAN, kunciPeriode, RiwayatPembayaran } from '../../Components/Pembayaran';
@@ -181,6 +182,9 @@ export default function PelangganIndex({ filters, status, rows, jumlah, periode,
     );
     // Pelanggan Belum Lunas: centang beberapa pelanggan lalu bayar sekaligus
     const bayarMassal = status === 'belum_lunas' && bisa('pelanggan.pembayaran.create');
+    // Pelanggan On / Off: centang beberapa pelanggan lalu Off-kan / On-kan sekaligus
+    const onOffMassal = (status === 'on' && bisa('pelanggan.on.update') && 'isolir') || (status === 'off' && bisa('pelanggan.off.update') && 'aktifkan') || null;
+    const [onOff, setOnOff] = useState(false);
     const [dicentang, setDicentang] = useState(() => new Set());
     const [massal, setMassal] = useState(false);
     // Hanya baris yang masih ada (yang sudah lunas hilang setelah reload)
@@ -258,13 +262,23 @@ export default function PelangganIndex({ filters, status, rows, jumlah, periode,
                 canAdd={!TANPA_TAMBAH.includes(status) && bisa('pelanggan.data.create')} canEdit={!lunas && bisa('pelanggan.data.update')}
                 canDelete={lunas ? bisa('pelanggan.pembayaran.delete') : bisa('pelanggan.data.delete')}
                 tableProps={{
-                    ...((bayarMassal || bisaKirimWa) && { selectable: true, selected: dicentang, onSelect: setDicentang }),
+                    ...((bayarMassal || bisaKirimWa || onOffMassal) && { selectable: true, selected: dicentang, onSelect: setDicentang }),
                     // Total tagihan belum lunas (mengikuti pencarian)
                     ...(status === 'belum_lunas' && { footer: sumFooter(['tagihan'], rupiah) }),
                     ...(lunas && { footer: totalLunas }),
                 }}
-                headerActions={(bayarMassal || bisaKirimWa || bisaImport) && (
+                headerActions={(bayarMassal || bisaKirimWa || bisaImport || onOffMassal) && (
                     <>
+                        {onOffMassal === 'isolir' && (
+                            <Button color="danger" disabled={!barisDicentang.length} onClick={() => setOnOff(true)}>
+                                <WifiOff size={14} className="me-1" />Off-kan Terpilih{barisDicentang.length > 0 && ` (${barisDicentang.length})`}
+                            </Button>
+                        )}
+                        {onOffMassal === 'aktifkan' && (
+                            <Button color="success" disabled={!barisDicentang.length} onClick={() => setOnOff(true)}>
+                                <Power size={14} className="me-1" />On-kan Terpilih{barisDicentang.length > 0 && ` (${barisDicentang.length})`}
+                            </Button>
+                        )}
                         {bisaImport && (
                             <Button color="primary" outline onClick={() => setImportExcel(true)}>
                                 <Upload size={14} className="me-1" />Import Excel
@@ -446,6 +460,12 @@ export default function PelangganIndex({ filters, status, rows, jumlah, periode,
             <RiwayatPembayaran pelanggan={riwayat} onClose={() => setRiwayat(null)} onChanged={() => reloadData(RELOAD)} rekeningOptions={rekeningOptions} tahunBayar={tahunBayar} />
             {kirimWa && <KirimTagihanWa pelanggan={kirimWa} periode={kirimWa.bulan_wa} onTutup={(terkirim) => { setKirimWa(null); if (terkirim) reloadData(RELOAD); }} />}
             {bisaImport && <ImportPelanggan isOpen={importExcel} toggle={() => setImportExcel(false)} onSelesai={() => reloadData(RELOAD)} />}
+            {onOff && onOffMassal && (
+                <OnOffMassal rows={barisDicentang} aksi={onOffMassal} onTutup={(adaBerhasil) => {
+                    setOnOff(false);
+                    if (adaBerhasil) { setDicentang(new Set()); reloadData(RELOAD); }
+                }} />
+            )}
             {ingatkan && (
                 <IngatkanMassal rows={barisDicentang} onTutup={(adaTerkirim) => {
                     setIngatkan(false);

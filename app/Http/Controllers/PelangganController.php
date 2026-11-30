@@ -37,6 +37,9 @@ class PelangganController extends Controller
     /** Halaman pelanggan berdasarkan status pembayaran tagihan pada periode filter. */
     private const STATUS_TAGIHAN = ['lunas', 'belum_lunas'];
 
+    /** Pelanggan per request On/Off massal: tiap pelanggan satu perintah ke router, jadi dibuat kecil agar request cepat. */
+    public const ON_OFF_PER_PERMINTAAN = 10;
+
     public function index(Request $request, ?string $status = null)
     {
         $f = $this->filters($request);
@@ -268,13 +271,7 @@ class PelangganController extends Controller
     {
         $this->pastikanCabang($request, $pelanggan->id_lokasi);
 
-        // Perubahan kolom pelanggan oleh isolir cukup tercatat sekali sebagai aksi "isolir"
-        return $this->jalankan(function () use ($isolir, $pelanggan) {
-            $pesan = Audit::diam(fn () => $isolir->isolir($pelanggan));
-            Audit::catat('Pelanggan', 'isolir', "Mematikan (isolir) internet pelanggan {$pelanggan->labelAudit()}", $pelanggan, ['status_langganan' => ['dari' => 'on', 'ke' => 'off']]);
-
-            return $pesan;
-        });
+        return $this->jalankan(fn () => $this->onOff($isolir, $pelanggan, 'isolir'));
     }
 
     /** On: kembalikan ke profile asal (atau profile pilihan bila asal tidak diketahui), atau keluarkan dari address-list ISOLIR. */
@@ -283,13 +280,68 @@ class PelangganController extends Controller
         $this->pastikanCabang($request, $pelanggan->id_lokasi);
         $profile = $request->validate(['profile' => ['nullable', 'string', 'max:100']])['profile'] ?? null;
 
-        return $this->jalankan(function () use ($isolir, $pelanggan, $profile) {
-            $pesan = Audit::diam(fn () => $isolir->aktifkan($pelanggan, $profile));
-            Audit::catat('Pelanggan', 'aktifkan', "Menyalakan kembali internet pelanggan {$pelanggan->labelAudit()}", $pelanggan,
-                ['status_langganan' => ['dari' => 'off', 'ke' => 'on'], ...($profile ? ['profile' => ['ke' => $profile]] : [])]);
+        return $this->jalankan(fn () => $this->onOff($isolir, $pelanggan, 'aktifkan', $profile));
+    }
+
+    /**
+     * Off / On banyak pelanggan yang dicentang di Pelanggan On / Pelanggan Off. Halaman mengirim paling banyak
+     * ON_OFF_PER_PERMINTAAN pelanggan per request (dipanggil berulang), hasil per pelanggan dikembalikan. Pelanggan cabang
+     * lain dijawab "tidak ditemukan"; bila router tidak bisa dihubungi, pelanggan lain di router itu langsung dilewati.
+     */
+    public function onOffMassal(Request $request, IsolirService $isolir, string $aksi): JsonResponse
+    {
+        $ids = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:'.self::ON_OFF_PER_PERMINTAAN],
+            'ids.*' => ['integer', 'distinct'],
+        ])['ids'];
+        $pelanggan = Pelanggan::with(['router', 'paket'])->whereIn('id', $ids)->get()->keyBy('id');
+        $routerPutus = [];
+        $hasil = [];
+
+        foreach ($ids as $id) {
+            $p = $pelanggan->get($id);
+            $alasan = match (true) {
+                ! $p || ! $request->user()->bolehAksesCabang($p->id_lokasi) => 'Pelanggan tidak ditemukan',
+                $p->status !== 'aktif' => 'Pelanggan sudah berhenti',
+                ! $p->router_id => 'Belum dihubungkan ke router',
+                $aksi === 'isolir' && $p->status_langganan === 'off' => 'Internet sudah Off',
+                $aksi === 'aktifkan' && $p->status_langganan === 'on' => 'Internet sudah On',
+                isset($routerPutus[$p->router_id]) => $routerPutus[$p->router_id],
+                default => null,
+            };
+            if ($alasan) {
+                $hasil[] = ['id' => $id, 'berhasil' => false, 'pesan' => $alasan];
+
+                continue;
+            }
+            try {
+                $hasil[] = ['id' => $id, 'berhasil' => true, 'pesan' => $this->onOff($isolir, $p, $aksi)];
+            } catch (RouterOsException $e) {
+                if ($e->jenis === 'koneksi') {
+                    $routerPutus[$p->router_id] = "Router {$p->router?->nama_router} tidak bisa dihubungi: {$e->getMessage()}";
+                }
+                $hasil[] = ['id' => $id, 'berhasil' => false, 'pesan' => $e->getMessage(), 'router_putus' => $e->jenis === 'koneksi'];
+            }
+        }
+
+        return response()->json(['hasil' => $hasil]);
+    }
+
+    /** Isolir / aktifkan satu pelanggan; perubahan kolom pelanggan cukup tercatat sekali sebagai aksi isolir / aktifkan. */
+    private function onOff(IsolirService $isolir, Pelanggan $pelanggan, string $aksi, ?string $profile = null): string
+    {
+        if ($aksi === 'isolir') {
+            $pesan = Audit::diam(fn () => $isolir->isolir($pelanggan));
+            Audit::catat('Pelanggan', 'isolir', "Mematikan (isolir) internet pelanggan {$pelanggan->labelAudit()}", $pelanggan, ['status_langganan' => ['dari' => 'on', 'ke' => 'off']]);
 
             return $pesan;
-        });
+        }
+
+        $pesan = Audit::diam(fn () => $isolir->aktifkan($pelanggan, $profile));
+        Audit::catat('Pelanggan', 'aktifkan', "Menyalakan kembali internet pelanggan {$pelanggan->labelAudit()}", $pelanggan,
+            ['status_langganan' => ['dari' => 'off', 'ke' => 'on'], ...($profile ? ['profile' => ['ke' => $profile]] : [])]);
+
+        return $pesan;
     }
 
     /** Kesalahan dari router dikembalikan sebagai 422 berisi pesan yang bisa ditampilkan. */

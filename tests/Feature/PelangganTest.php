@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\PelangganController;
 use App\Models\Area;
+use App\Models\AuditLog;
 use App\Models\Lokasi;
 use App\Models\Paket;
 use App\Models\Pelanggan;
@@ -572,6 +574,53 @@ class PelangganTest extends TestCase
 
         $this->deleteJson("/mikrotik/tunnel/{$tunnel->id}")->assertStatus(422);
         $this->assertDatabaseHas('tunnels', ['id' => $tunnel->id]);
+    }
+
+    public function test_bulk_off_and_on_reports_the_result_of_each_customer(): void
+    {
+        $budi = $this->pelanggan('budi');
+        $sari = $this->pelanggan('sari');
+        $tono = $this->pelanggan('tono', ['status_langganan' => 'off']);
+
+        $this->postJson('/pelanggan/isolir-massal', ['ids' => [$budi->id, $sari->id, $tono->id]])->assertOk()
+            ->assertJsonPath('hasil.0.berhasil', true)->assertJsonPath('hasil.0.pesan', 'Budi diisolir (20Mbps → ISOLIR), sesi aktif diputus')
+            ->assertJsonPath('hasil.1.berhasil', true)
+            ->assertJsonPath('hasil.2', ['id' => $tono->id, 'berhasil' => false, 'pesan' => 'Internet sudah Off']);
+        $this->assertSame(['ISOLIR', 'ISOLIR'], [$this->gw->secrets['budi']['profile'], $this->gw->secrets['sari']['profile']]);
+        $this->assertSame(2, AuditLog::where('aksi', 'isolir')->count());
+
+        $this->postJson('/pelanggan/aktifkan-massal', ['ids' => [$budi->id, $sari->id]])->assertOk()
+            ->assertJsonPath('hasil.0.berhasil', true)->assertJsonPath('hasil.1.berhasil', true);
+        $this->assertSame(['20Mbps', '10Mbps'], [$this->gw->secrets['budi']['profile'], $this->gw->secrets['sari']['profile']]);
+        $this->assertSame(['on', 'on'], [$budi->fresh()->status_langganan, $sari->fresh()->status_langganan]);
+    }
+
+    public function test_bulk_off_skips_remaining_customers_of_an_unreachable_router(): void
+    {
+        $budi = $this->pelanggan('budi');
+        $sari = $this->pelanggan('sari');
+        $this->connector->gagal = RouterOsException::koneksi('Tidak dapat terhubung ke 203.0.113.10:8728');
+
+        $this->postJson('/pelanggan/isolir-massal', ['ids' => [$budi->id, $sari->id]])->assertOk()
+            ->assertJsonPath('hasil.0', ['id' => $budi->id, 'berhasil' => false, 'pesan' => 'Tidak dapat terhubung ke 203.0.113.10:8728', 'router_putus' => true])
+            ->assertJsonPath('hasil.1.pesan', 'Router CCR Pusat tidak bisa dihubungi: Tidak dapat terhubung ke 203.0.113.10:8728');
+        $this->assertSame('on', $sari->fresh()->status_langganan);
+    }
+
+    public function test_bulk_on_off_requires_permission_and_stays_within_the_users_branch(): void
+    {
+        $budi = $this->pelanggan('budi');
+        $lain = Lokasi::create(['kode_lokasi' => 'C002', 'nama_lokasi' => 'MSS Cimahi']);
+
+        $this->actingAs(User::factory()->peran('Teknisi')->create());
+        $this->postJson('/pelanggan/isolir-massal', ['ids' => [$budi->id]])->assertForbidden();
+        $this->postJson('/pelanggan/aktifkan-massal', ['ids' => [$budi->id]])->assertForbidden();
+
+        $this->actingAs(User::factory()->peran('Admin')->create(['id_lokasi' => $lain->id]));
+        $this->postJson('/pelanggan/isolir-massal', ['ids' => [$budi->id]])->assertOk()
+            ->assertJsonPath('hasil.0', ['id' => $budi->id, 'berhasil' => false, 'pesan' => 'Pelanggan tidak ditemukan']);
+        $this->assertSame('20Mbps', $this->gw->secrets['budi']['profile']);
+        $this->postJson('/pelanggan/isolir-massal', ['ids' => range(1, PelangganController::ON_OFF_PER_PERMINTAAN + 1)])->assertStatus(422)->assertJsonValidationErrors('ids');
     }
 
     private function data(array $override = []): array
