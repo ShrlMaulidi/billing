@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
-import { useState } from 'react';
-import { CheckCircle, CreditCard, FileText, Printer, RefreshCw } from 'react-feather';
+import { useId, useState } from 'react';
+import { CheckCircle, ChevronDown, CreditCard, FileText, Printer, RefreshCw } from 'react-feather';
 import { periode, rupiah, tanggal } from '../lib/format';
 import { api } from '../lib/ui';
 import InvoiceTagihan from './InvoiceTagihan';
@@ -37,7 +37,7 @@ export async function bayarOnline(idPelanggan, periodeTagihan, ganti = false, ka
  * Bila sudah ada pembayaran yang menunggu dibayar (mis. QRIS), pelanggan bisa melanjutkannya atau mengganti metode:
  * transaksi lama dihentikan server agar tidak terbayar dua kali. Selain itu menampilkan cara bayar manual.
  */
-function TombolBayar({ invoice, pelanggan }) {
+function TombolBayar({ invoice, pelanggan, catatanUmum = true }) {
     const [info, setInfo] = useState(false);
     const [proses, setProses] = useState(null);
     const [galat, setGalat] = useState('');
@@ -80,7 +80,7 @@ function TombolBayar({ invoice, pelanggan }) {
                     <RefreshCw size={14} /> {proses === 'ganti' ? 'Membatalkan pembayaran sebelumnya…' : 'Ganti metode pembayaran'}
                 </button>
             )}
-            {pelanggan.bayar_online && !galat && (
+            {pelanggan.bayar_online && !galat && (berjalan || catatanUmum) && (
                 <p className="ct-bayar-catatan">
                     {berjalan ? `Pembayaran ${metodeLama} sudah dibuat dan menunggu dibayar. Ingin pakai VA, QRIS, atau e-wallet lain? Pilih Ganti metode pembayaran.`
                         : 'Transfer bank (VA), QRIS, atau e-wallet lewat Midtrans. Status lunas otomatis.'}
@@ -96,6 +96,51 @@ function TombolBayar({ invoice, pelanggan }) {
                 </div>
             )}
         </>
+    );
+}
+
+/** Tanggal hari ini (Y-m-d) menurut jam perangkat, untuk menandai tagihan yang lewat jatuh tempo. */
+const hariIni = () => new Date().toLocaleDateString('sv-SE');
+
+/**
+ * Satu bulan tagihan yang belum dibayar sebagai kartu ringkas (periode, nomor, jatuh tempo, nominal) dengan tombol bayar
+ * langsung. Lihat Detail membuka invoice lengkap yang meluncur turun dari kartu dan bisa ditutup kembali. Saat dicetak
+ * semua invoice ikut terbuka.
+ */
+function KartuTagihan({ invoice: t, pelanggan: p }) {
+    const [buka, setBuka] = useState(false);
+    const id = useId();
+    const lewat = t.jatuh_tempo && t.jatuh_tempo < hariIni();
+    const bulanIni = t.periode_pembayaran.slice(0, 7) === hariIni().slice(0, 7);
+
+    return (
+        <article className={`ct-tagihan ${buka ? 'is-buka' : ''} ${bulanIni ? 'is-bulan-ini' : ''}`}>
+            {/* Klik area ringkasan juga membuka/menutup; tombol Lihat Detail untuk keyboard & pembaca layar */}
+            <div className="ct-tagihan-kepala no-print" onClick={() => setBuka(!buka)}>
+                <span className="ct-tagihan-info">
+                    <strong>Tagihan {periode(t.periode_pembayaran)}{bulanIni && <span className="ct-tagihan-baru">Bulan ini</span>}</strong>
+                    <small>No. {t.no_tagihan}{t.jatuh_tempo ? ` · jatuh tempo ${tanggal(t.jatuh_tempo)}` : ''}{t.is_prorate ? ' · prorate' : ''}</small>
+                </span>
+                <span className="ct-tagihan-kanan">
+                    <span className="ct-tagihan-nominal">{rupiah(t.nominal)}</span>
+                    <span className={`ct-tagihan-status ${lewat ? 'is-lewat' : ''}`}>{lewat ? 'Lewat jatuh tempo' : 'Belum dibayar'}</span>
+                </span>
+            </div>
+            <div className="ct-tagihan-bawah no-print">
+                <div className="ct-tagihan-bayar"><TombolBayar invoice={t} pelanggan={p} catatanUmum={false} /></div>
+                <button type="button" className="ct-tagihan-aksi" aria-expanded={buka} aria-controls={id} onClick={() => setBuka(!buka)}>
+                    {buka ? 'Tutup Detail' : 'Lihat Detail'} <ChevronDown size={16} />
+                </button>
+            </div>
+            {/* Tinggi dianimasikan lewat grid 0fr → 1fr; isi tertutup tidak bisa difokus (inert) */}
+            <div id={id} className="ct-tagihan-isi" inert={!buka}>
+                <div>
+                    <div className="ct-tagihan-invoice">
+                        <InvoiceTagihan tagihan={{ ...t, nama: p.nama, id_pelanggan: p.id_pelanggan, jns_tagihan: p.jns_tagihan, cabang: p.cabang, rekening: p.rekening, pembayaran_id: null }} />
+                    </div>
+                </div>
+            </div>
+        </article>
     );
 }
 
@@ -121,7 +166,7 @@ function RiwayatLunas({ lunas }) {
 }
 
 /**
- * Ringkasan satu pelanggan + invoice tiap bulan yang belum dibayar + riwayat lunas. Dipakai Cek Tagihan publik
+ * Ringkasan satu pelanggan + kartu tiap bulan yang belum dibayar (invoice dibuka lewat Lihat Detail) + riwayat lunas. Dipakai Cek Tagihan publik
  * (nama disamarkan server) dan halaman Akun Saya pelanggan.
  */
 export function HasilPelanggan({ pelanggan: p }) {
@@ -140,14 +185,17 @@ export function HasilPelanggan({ pelanggan: p }) {
             {p.tagihan.length ? (
                 <>
                     <div className="ct-summary-bar no-print">
-                        <p>{p.tagihan.length} invoice belum dibayar · total <strong>{rupiah(total)}</strong></p>
+                        <p>
+                            {p.tagihan.length} invoice belum dibayar · total <strong>{rupiah(total)}</strong>
+                            {p.bayar_online && <small className="ct-summary-catatan">Bayar online lewat transfer bank (VA), QRIS, atau e-wallet. Status lunas otomatis.</small>}
+                        </p>
                         <button type="button" className="ct-print" onClick={() => window.print()}><Printer size={16} /> Cetak / Simpan PDF</button>
                     </div>
-                    {p.tagihan.map((t) => (
-                        <InvoiceTagihan key={t.no_tagihan}
-                            tagihan={{ ...t, nama: p.nama, id_pelanggan: p.id_pelanggan, jns_tagihan: p.jns_tagihan, cabang: p.cabang, rekening: p.rekening, pembayaran_id: null }}
-                            aksi={<TombolBayar invoice={t} pelanggan={p} />} />
-                    ))}
+                    <div className="ct-tagihan-daftar">
+                        {/* Terbaru dulu: tagihan bulan berjalan paling atas, lalu tunggakan bulan sebelumnya */}
+                        {[...p.tagihan].sort((a, b) => b.periode_pembayaran.localeCompare(a.periode_pembayaran))
+                            .map((t) => <KartuTagihan key={t.no_tagihan} invoice={t} pelanggan={p} />)}
+                    </div>
                 </>
             ) : (
                 <p className="ct-paid">Tidak ada tagihan yang belum dibayar. Terima kasih telah membayar tepat waktu.</p>
