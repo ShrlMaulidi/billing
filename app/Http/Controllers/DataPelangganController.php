@@ -30,33 +30,35 @@ class DataPelangganController extends Controller
     {
         $semuaTipe = [...array_keys(Lokasi::TIPE), ...array_keys(PelangganInstansi::TIPE)];
         $tipe = in_array($request->input('tipe'), $semuaTipe, true) ? $request->input('tipe') : null;
+        $branch = $request->integer('branch') ?: null;
 
         $cabang = $tipe === null || isset(Lokasi::TIPE[$tipe])
-            ? Lokasi::withCount(['area as jumlah_area', 'pelanggan as jumlah_pelanggan' => fn ($q) => $q->where('status', 'aktif')])
-                ->when($tipe, fn ($q) => $q->where('tipe', $tipe))
+            ? Lokasi::with(['branch:id,nama', 'sales:id,name'])->withCount(['area as jumlah_area', 'pelanggan as jumlah_pelanggan' => fn ($q) => $q->where('status', 'aktif')])
+                ->when($tipe, fn ($q) => $q->where('tipe', $tipe))->when($branch, fn ($q, $id) => $q->where('branch_id', $id))
                 ->orderBy('kode_lokasi')->get()
                 ->map(fn (Lokasi $l) => [
-                    ...$l->toArray(), 'key' => "lokasi-{$l->id}", 'sumber' => 'lokasi', 'nama' => $l->nama_lokasi, 'alamat' => $l->alamat_lokasi,
+                    ...Arr::except($l->toArray(), ['branch', 'sales']), 'key' => "lokasi-{$l->id}", 'sumber' => 'lokasi', 'nama' => $l->nama_lokasi, 'alamat' => $l->alamat_lokasi,
+                    'nama_branch' => $l->branch?->nama, 'nama_sales' => $l->sales?->name,
                 ])
             : collect();
 
         $instansi = $tipe === null || isset(PelangganInstansi::TIPE[$tipe])
-            ? PelangganInstansi::with('sales:id,name')->when($tipe, fn ($q) => $q->where('tipe', $tipe))->orderBy('nama')->get()
+            ? PelangganInstansi::with(['sales:id,name', 'branch:id,nama'])->when($tipe, fn ($q) => $q->where('tipe', $tipe))->when($branch, fn ($q, $id) => $q->where('branch_id', $id))->orderBy('nama')->get()
                 ->map(fn (PelangganInstansi $p) => [
-                    ...$p->toArray(), 'key' => "instansi-{$p->id}", 'sumber' => 'instansi',
-                    'ada_ktp' => (bool) $p->file_ktp, 'ada_npwp' => (bool) $p->file_npwp, 'nama_sales' => $p->sales?->name,
+                    ...Arr::except($p->toArray(), ['branch', 'sales']), 'key' => "instansi-{$p->id}", 'sumber' => 'instansi',
+                    'ada_ktp' => (bool) $p->file_ktp, 'ada_npwp' => (bool) $p->file_npwp, 'nama_sales' => $p->sales?->name, 'nama_branch' => $p->branch?->nama,
                 ])
             : collect();
 
         return Inertia::render('DataPelanggan/Index', [
-            'filters' => ['tipe' => $tipe],
+            'filters' => ['tipe' => $tipe, 'branch' => $branch],
             'rows' => $cabang->concat($instansi)->values(),
             'tipeOptions' => collect([...Lokasi::TIPE, ...PelangganInstansi::TIPE])->map(fn ($label, $value) => compact('value', 'label'))->values(),
             'periodeSekarang' => today()->format('Y-m-01'),
             'hariIni' => today()->toDateString(),
-            // Korporat & instansi tidak terikat cabang: semua sales aktif bisa dipilih
-            'salesOptions' => User::role('Sales')->where('status', 'aktif')->orderBy('name')->get(['id', 'name'])
-                ->map(fn (User $u) => ['value' => $u->id, 'label' => $u->name]),
+            // Branch marketing & sales yang membawa klien; pilihan sales mengikuti branch yang dipilih di form
+            'branchOptions' => BranchController::pilihan(),
+            'salesOptions' => BranchController::pilihanSales(),
         ]);
     }
 
@@ -153,8 +155,8 @@ class DataPelangganController extends Controller
             'tanggal_berhenti' => ['nullable', 'required_if:status,berhenti', 'date', 'after_or_equal:tanggal_aktif'],
             'jns_tagihan' => ['required', 'in:prabayar,pascabayar'],
             'status' => ['required', 'in:berlangganan,berhenti'],
-            // Opsional. Sales lama yang sudah nonaktif tetap boleh dipertahankan saat edit
-            'sales_id' => ['nullable', 'integer', Rule::in(User::role('Sales')->where('status', 'aktif')->pluck('id')->push($instansi?->sales_id)->filter())],
+            // Branch wajib, sales opsional (anggota branch tersebut)
+            ...BranchController::aturanKlien($request, $instansi),
         ], [
             ...$this->pesanValidasi(),
             'npwp.regex' => 'NPWP harus 15 atau 16 digit angka',
@@ -167,7 +169,7 @@ class DataPelangganController extends Controller
         ], [
             'tipe' => 'Tipe klien', 'nama' => 'Nama', 'alamat' => 'Alamat', 'kapasitas' => 'Kapasitas', 'harga' => 'Harga', 'metro' => 'Metro',
             'nik' => 'NIK', 'npwp' => 'NPWP', 'file_ktp' => 'File KTP', 'file_npwp' => 'File NPWP', 'tanggal_aktif' => 'Tanggal aktif', 'tanggal_berhenti' => 'Tanggal berhenti',
-            'jns_tagihan' => 'Jenis tagihan', 'status' => 'Status', 'sales_id' => 'Sales',
+            'jns_tagihan' => 'Jenis tagihan', 'status' => 'Status', 'branch_id' => 'Branch', 'sales_id' => 'Sales',
         ]);
 
         // Tanggal berhenti hanya berlaku untuk pelanggan yang berhenti

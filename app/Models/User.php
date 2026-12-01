@@ -22,7 +22,7 @@ use Spatie\Permission\Traits\HasRoles;
  * Akun login. Role & permission lewat spatie/laravel-permission (lihat App\Support\HakAkses).
  * id_lokasi terisi = user hanya boleh mengakses data cabang itu; kosong = semua cabang.
  */
-#[Fillable(['name', 'username', 'email', 'tlp', 'id_lokasi', 'status', 'password', 'wajib_ganti_password', 'last_login_at', 'last_login_ip'])]
+#[Fillable(['name', 'username', 'email', 'tlp', 'id_lokasi', 'branch_id', 'status', 'password', 'wajib_ganti_password', 'last_login_at', 'last_login_ip'])]
 #[Hidden(['password', 'remember_token', 'foto'])]
 class User extends Authenticatable
 {
@@ -52,9 +52,28 @@ class User extends Authenticatable
             'password' => 'hashed',
             'wajib_ganti_password' => 'boolean',
             'id_lokasi' => 'integer',
+            'branch_id' => 'integer',
             'last_login_at' => 'datetime',
             'gateway_diperiksa_at' => 'datetime',
         ];
+    }
+
+    /** Cabang (Mitra Reseller & Retail) yang dibawa sales branch ini. */
+    public function lokasiSales(): HasMany
+    {
+        return $this->hasMany(Lokasi::class, 'sales_id');
+    }
+
+    /** Korporat & instansi pemerintah yang dibawa sales branch ini. */
+    public function instansiSales(): HasMany
+    {
+        return $this->hasMany(PelangganInstansi::class, 'sales_id');
+    }
+
+    /** Branch marketing tempat sales ini bertugas (hanya untuk role Sales Branch). */
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function lokasi(): BelongsTo
@@ -119,6 +138,8 @@ class User extends Authenticatable
             'role' => $this->roles->first()?->name,
             'id_lokasi' => $this->id_lokasi,
             'cabang_akses' => $this->lokasi?->nama_lokasi ?? 'Semua Cabang',
+            'branch_id' => $this->branch_id,
+            'branch' => $this->branch?->nama,
             'status' => $this->status,
             'last_login_at' => $this->last_login_at?->toDateTimeString(),
             'last_login_ip' => $this->last_login_ip,

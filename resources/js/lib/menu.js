@@ -36,6 +36,7 @@ export const MENU = [
                     { title: 'Kartu Member', href: '/kelola-data/kartu-member', izin: 'kelola_data.kartu_member.view' },
                     { title: 'Cabang / Lokasi', href: '/kelola-data/cabang', izin: 'kelola_data.cabang.view' },
                     { title: 'Area', href: '/kelola-data/area', izin: 'kelola_data.area.view' },
+                    { title: 'Branch Marketing', href: '/kelola-data/branch', izin: 'kelola_data.branch.view', pusat: true },
                     { title: 'Pengaturan Pajak', href: '/kelola-data/pajak', izin: 'kelola_data.pajak.view' },
                     { title: 'Paket Pelanggan', href: '/kelola-data/paket', izin: 'kelola_data.paket.view' },
                     { title: 'Router', href: '/kelola-data/router', izin: 'kelola_data.router.view' },

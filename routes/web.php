@@ -5,6 +5,7 @@ use App\Http\Controllers\AreaController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AutoIsolirController;
 use App\Http\Controllers\BayarOnlineController;
+use App\Http\Controllers\BranchController;
 use App\Http\Controllers\CabangController;
 use App\Http\Controllers\CekTagihanController;
 use App\Http\Controllers\DashboardController;
@@ -264,6 +265,14 @@ Route::middleware('auth')->group(function () {
             Route::put('/instansi/{instansi}', 'update')->middleware('permission:data_pelanggan.update')->name('instansi.update');
             Route::delete('/instansi/{instansi}', 'destroy')->middleware('permission:data_pelanggan.delete')->name('instansi.destroy');
             Route::get('/instansi/{instansi}/dokumen/{jenis}', 'dokumen')->whereIn('jenis', ['ktp', 'npwp'])->middleware('permission:data_pelanggan.view')->name('instansi.dokumen');
+        });
+
+        // Branch marketing (tim sales internal); dipilih saat menambah Data Klien
+        Route::prefix('kelola-data/branch')->name('kelola-data.branch')->controller(BranchController::class)->group(function () {
+            Route::get('/', 'index')->middleware('permission:kelola_data.branch.view');
+            Route::post('/', 'store')->middleware('permission:kelola_data.branch.create')->name('.store');
+            Route::put('/{branch}', 'update')->whereNumber('branch')->middleware('permission:kelola_data.branch.update')->name('.update');
+            Route::delete('/{branch}', 'destroy')->whereNumber('branch')->middleware('permission:kelola_data.branch.delete')->name('.destroy');
         });
 
         // Pembayaran Masuk (setoran mitra) hanya diinput / dibatalkan user pusat; mitra hanya melihat setoran cabangnya

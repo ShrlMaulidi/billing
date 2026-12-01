@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Path file KTP/NPWP disembunyikan dari array agar lokasi file privat tidak terkirim ke browser.
  */
 #[Table('pelanggan_instansi')]
-#[Fillable(['tipe', 'nama', 'alamat', 'kapasitas', 'harga', 'metro', 'nik', 'npwp', 'file_ktp', 'file_npwp', 'tanggal_aktif', 'tanggal_berhenti', 'jns_tagihan', 'status', 'sales_id'])]
+#[Fillable(['tipe', 'nama', 'alamat', 'kapasitas', 'harga', 'metro', 'nik', 'npwp', 'file_ktp', 'file_npwp', 'tanggal_aktif', 'tanggal_berhenti', 'jns_tagihan', 'status', 'branch_id', 'sales_id'])]
 #[Hidden(['file_ktp', 'file_npwp'])]
 class PelangganInstansi extends Model
 {
@@ -46,6 +46,12 @@ class PelangganInstansi extends Model
     }
 
     /** Sales yang membawa pelanggan ini (user ber-role Sales). */
+    /** Branch marketing yang membawa klien ini. */
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
     public function sales(): BelongsTo
     {
         return $this->belongsTo(User::class, 'sales_id');

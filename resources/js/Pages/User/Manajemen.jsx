@@ -7,7 +7,7 @@ import { waktu } from '../../lib/format';
 import { api, notify, reloadData, saveTo, useBisa } from '../../lib/ui';
 
 /** Akun user: role (Hak Akses) + cabang yang boleh diakses. Buat cabangnya dulu di Kelola Data › Cabang. */
-export default function Manajemen({ rows, roleOptions }) {
+export default function Manajemen({ rows, roleOptions, branchOptions }) {
     const { cabangOptions, auth } = usePage().props;
     const bisa = useBisa();
     const [confirm, setConfirm] = useState(null); // row yang akan diubah statusnya
@@ -37,7 +37,7 @@ export default function Manajemen({ rows, roleOptions }) {
                 columns={[
                     { key: 'nama', label: 'Nama' }, { key: 'username', label: 'Username / Email', render: (r) => <>{r.username}<br /><small className="f-light">{r.email}</small></> },
                     { key: 'tlp', label: 'Tlp', render: (r) => r.tlp || '-' }, { key: 'role', label: 'Role', render: (r) => <span className="badge badge-light-primary">{r.role ?? '-'}</span> },
-                    { key: 'cabang_akses', label: 'Cabang yang Diakses' }, { key: 'status', label: 'Status', render: (r) => <StatusBadge value={r.status} /> },
+                    { key: 'cabang_akses', label: 'Cabang yang Diakses' }, { key: 'branch', label: 'Branch', render: (r) => r.branch ?? '-' }, { key: 'status', label: 'Status', render: (r) => <StatusBadge value={r.status} /> },
                     { key: 'last_login_at', label: 'Login Terakhir', render: (r) => <>{waktu(r.last_login_at)}{r.last_login_ip && <><br /><small className="f-light">{r.last_login_ip}</small></>}</> },
                 ]}
                 fields={[
@@ -46,6 +46,11 @@ export default function Manajemen({ rows, roleOptions }) {
                     { name: 'email', label: 'Email', type: 'email' },
                     { name: 'tlp', label: 'Tlp', type: 'tel' },
                     { name: 'role', label: 'Role', type: 'select', required: true, options: roles, help: 'Hak akses tiap role diatur di User › Hak Akses' },
+                    {
+                        name: 'branch_id', label: 'Branch', type: 'select', required: true, show: (v) => v.role === 'Sales Branch',
+                        options: (v) => branchOptions.filter((b) => b.aktif || b.value === Number(v.branch_id)),
+                        help: 'Tim branch marketing (Kelola Data › Branch Marketing). Role Sales biasa untuk pelanggan rumahan tidak memakai branch.',
+                    },
                     { name: 'id_lokasi', label: 'Akses Cabang', type: 'select', options: [{ value: '', label: 'Semua Cabang' }, ...cabangOptions], help: 'Pilih cabang agar user hanya melihat data cabang tersebut' },
                     { name: 'password', label: 'Password', type: 'password', help: 'Minimal 8 karakter berisi huruf dan angka. Saat edit, kosongkan bila tidak diubah.' },
                     { name: 'status', label: 'Status', type: 'radio', options: [{ value: 'aktif', label: 'Aktif' }, { value: 'nonaktif', label: 'Nonaktif' }] },

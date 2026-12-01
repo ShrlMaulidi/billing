@@ -18,10 +18,10 @@ const DOKUMEN_TERSIMPAN = 'Dokumen tersimpan — klik untuk mengganti';
 const JNS_TAGIHAN = [{ value: 'prabayar', label: 'Prabayar' }, { value: 'pascabayar', label: 'Pascabayar' }];
 const STATUS_LANGGANAN = [{ value: 'berlangganan', label: 'Berlangganan' }, { value: 'berhenti', label: 'Berhenti' }];
 const DOKUMEN_HINT = 'JPG / PNG / WEBP / PDF, maks 2 MB';
-const KOLOM_INSTANSI = ['nama', 'alamat', 'kapasitas', 'harga', 'metro', 'nik', 'npwp', 'tanggal_aktif', 'tanggal_berhenti', 'jns_tagihan', 'status', 'sales_id'];
+const KOLOM_INSTANSI = ['nama', 'alamat', 'kapasitas', 'harga', 'metro', 'nik', 'npwp', 'tanggal_aktif', 'tanggal_berhenti', 'jns_tagihan', 'status', 'branch_id', 'sales_id'];
 
 /** Field korporat & instansi pemerintah, urut sesuai formulir masing-masing tipe. */
-const instansiFields = (tipe, salesOptions) => {
+const instansiFields = (tipe) => {
     const f = {
         nama: { name: 'nama', label: tipe === 'korporat' ? 'Nama Perusahaan' : 'Nama Instansi', required: true, col: 'col-12' },
         kapasitas: { name: 'kapasitas', label: 'Kapasitas', required: true, placeholder: '100 Mbps' },
@@ -34,7 +34,6 @@ const instansiFields = (tipe, salesOptions) => {
         file_npwp: { name: 'file_npwp', label: 'Upload NPWP', type: 'file', accept: '.jpg,.jpeg,.png,.webp,.pdf', hint: DOKUMEN_HINT },
         tanggal_aktif: { name: 'tanggal_aktif', label: 'Tanggal Aktif', type: 'date', required: true },
         jns_tagihan: { name: 'jns_tagihan', label: 'Jenis Tagihan', type: 'radio', required: true, options: JNS_TAGIHAN },
-        sales_id: { name: 'sales_id', label: 'Sales', type: 'select', options: salesOptions, help: 'Opsional · sales yang membawa pelanggan ini' },
         status: { name: 'status', label: 'Status', type: 'radio', required: true, options: STATUS_LANGGANAN },
         tanggal_berhenti: {
             name: 'tanggal_berhenti', label: 'Tanggal Berhenti', type: 'date', required: true, show: (v) => v.status === 'berhenti',
@@ -42,8 +41,8 @@ const instansiFields = (tipe, salesOptions) => {
         },
     };
     const urutan = tipe === 'korporat'
-        ? ['nama', 'kapasitas', 'harga', 'metro', 'alamat', 'nik', 'npwp', 'file_ktp', 'file_npwp', 'tanggal_aktif', 'jns_tagihan', 'sales_id', 'status', 'tanggal_berhenti']
-        : ['nama', 'alamat', 'kapasitas', 'harga', 'npwp', 'file_npwp', 'jns_tagihan', 'tanggal_aktif', 'sales_id', 'status', 'tanggal_berhenti'];
+        ? ['nama', 'kapasitas', 'harga', 'metro', 'alamat', 'nik', 'npwp', 'file_ktp', 'file_npwp', 'tanggal_aktif', 'jns_tagihan', 'status', 'tanggal_berhenti']
+        : ['nama', 'alamat', 'kapasitas', 'harga', 'npwp', 'file_npwp', 'jns_tagihan', 'tanggal_aktif', 'status', 'tanggal_berhenti'];
     return urutan.map((k) => f[k]);
 };
 
@@ -78,7 +77,7 @@ const strip = (v) => v || '-';
  * Berbeda dengan menu Pelanggan yang berisi pelanggan end user.
  * Tambah data dimulai dengan memilih tipe; isi formulir menyesuaikan tipe yang dipilih.
  */
-export default function DataPelanggan({ filters, rows, tipeOptions, periodeSekarang, hariIni, salesOptions }) {
+export default function DataPelanggan({ filters, rows, tipeOptions, periodeSekarang, hariIni, branchOptions, salesOptions }) {
     const { auth } = usePage().props;
     const bisa = useBisa();
     const [detail, setDetail] = useState(null);
@@ -94,8 +93,19 @@ export default function DataPelanggan({ filters, rows, tipeOptions, periodeSekar
             help: 'Isi formulir menyesuaikan tipe yang dipilih',
         },
         { name: 'tipe_tampil', label: 'Tipe Klien', type: 'static', col: 'col-12', show: (v) => !!v.id, render: (v) => tipeBadge(v) },
+        // Branch marketing & sales yang membawa klien (untuk laporan per branch); branch nonaktif hanya tampil bila sudah tersimpan
+        {
+            name: 'branch_id', label: 'Branch Marketing', type: 'select', required: true, show: (v) => !!v.tipe, resets: ['sales_id'],
+            options: (v) => branchOptions.filter((b) => b.aktif || b.value === Number(v.branch_id)),
+            help: branchOptions.length ? 'Branch yang membawa klien ini' : 'Belum ada branch. Tambahkan di Kelola Data › Branch Marketing',
+        },
+        {
+            name: 'sales_id', label: 'Sales', type: 'select', show: (v) => !!v.tipe,
+            options: (v) => salesOptions.filter((o) => o.branch_id === Number(v.branch_id) && (o.aktif || o.value === Number(v.sales_id))),
+            help: (v) => (v.branch_id ? 'Opsional · sales dari branch ini yang membawa klien' : 'Pilih branch dulu'),
+        },
         ...cabangFields({ adminFullTerkunci: !!auth.user?.id_lokasi }).map((f) => ({ ...f, show: (v) => isCabang(v.tipe) && (!f.show || f.show(v)) })),
-        ...['korporat', 'pemerintah'].flatMap((tipe) => instansiFields(tipe, salesOptions).map((f) => ({ ...f, show: (v) => v.tipe === tipe && (!f.show || f.show(v)) }))),
+        ...['korporat', 'pemerintah'].flatMap((tipe) => instansiFields(tipe).map((f) => ({ ...f, show: (v) => v.tipe === tipe && (!f.show || f.show(v)) }))),
     ];
 
     const kolomCabang = [
@@ -103,6 +113,7 @@ export default function DataPelanggan({ filters, rows, tipeOptions, periodeSekar
         { key: 'alamat', label: 'Alamat' }, { key: 'tlp_lokasi', label: 'Tlp', render: (r) => strip(r.tlp_lokasi) },
         { key: 'jumlah_area', label: 'Jml Area', align: 'end', render: (r) => angka(r.jumlah_area) },
         { key: 'jumlah_pelanggan', label: 'Jml Pelanggan', align: 'end', render: (r) => angka(r.jumlah_pelanggan) },
+        { key: 'nama_branch', label: 'Branch', render: (r) => strip(r.nama_branch) }, { key: 'nama_sales', label: 'Sales', render: (r) => strip(r.nama_sales) },
         { key: 'status', label: 'Status', render: (r) => <StatusBadge value={r.status} /> },
     ];
     const kolomUmum = {
@@ -112,6 +123,7 @@ export default function DataPelanggan({ filters, rows, tipeOptions, periodeSekar
         jns_tagihan: { key: 'jns_tagihan', label: 'Jenis Tagihan', render: (r) => (r.jns_tagihan ? <StatusBadge value={r.jns_tagihan} text={r.jns_tagihan === 'pascabayar' ? 'Pascabayar' : 'Prabayar'} /> : '-') },
         status: { key: 'status', label: 'Status', render: (r) => <StatusBadge value={r.status} /> },
         dokumen: { key: 'dokumen', label: 'Dokumen', sortValue: (r) => (r.ada_ktp ? 1 : 0) + (r.ada_npwp ? 1 : 0), render: dokumen },
+        branch: { key: 'nama_branch', label: 'Branch', render: (r) => strip(r.nama_branch) },
         sales: { key: 'nama_sales', label: 'Sales', render: (r) => strip(r.nama_sales) },
     };
     const k = kolomUmum;
@@ -120,15 +132,15 @@ export default function DataPelanggan({ filters, rows, tipeOptions, periodeSekar
         retail: kolomCabang,
         korporat: [
             { key: 'nama', label: 'Nama Perusahaan' }, k.kapasitas, k.harga, { key: 'metro', label: 'Metro', render: (r) => strip(r.metro) }, { key: 'alamat', label: 'Alamat' },
-            { key: 'nik', label: 'NIK', render: (r) => strip(r.nik) }, { key: 'npwp', label: 'NPWP', render: (r) => strip(r.npwp) }, k.dokumen, k.tanggal_aktif, k.jns_tagihan, k.sales, k.status,
+            { key: 'nik', label: 'NIK', render: (r) => strip(r.nik) }, { key: 'npwp', label: 'NPWP', render: (r) => strip(r.npwp) }, k.dokumen, k.tanggal_aktif, k.jns_tagihan, k.branch, k.sales, k.status,
         ],
         pemerintah: [
             { key: 'nama', label: 'Nama Instansi' }, { key: 'alamat', label: 'Alamat' }, k.kapasitas, k.harga,
-            { key: 'npwp', label: 'NPWP', render: (r) => strip(r.npwp) }, k.dokumen, k.jns_tagihan, k.tanggal_aktif, k.sales, k.status,
+            { key: 'npwp', label: 'NPWP', render: (r) => strip(r.npwp) }, k.dokumen, k.jns_tagihan, k.tanggal_aktif, k.branch, k.sales, k.status,
         ],
     }[filters.tipe] ?? [
         { key: 'tipe', label: 'Tipe', sortValue: (r) => labelTipe[r.tipe], render: tipeBadge }, { key: 'nama', label: 'Nama' }, { key: 'alamat', label: 'Alamat' },
-        k.kapasitas, k.harga, k.tanggal_aktif, k.jns_tagihan, k.status,
+        k.kapasitas, k.harga, k.tanggal_aktif, k.jns_tagihan, k.branch, k.sales, k.status,
     ];
 
     // Form edit menampilkan dokumen yang sudah tersimpan; hanya file baru yang dikirim ulang
@@ -141,7 +153,7 @@ export default function DataPelanggan({ filters, rows, tipeOptions, periodeSekar
             <CrudPage
                 key={filters.tipe ?? 'semua'}
                 title="Data Klien" crumbs={['Data & Transaksi']} entity="Data Klien" rows={data} filters={filters}
-                filterFields={[{ name: 'tipe', label: 'Tipe', options: tipeOptions, width: 220 }]}
+                filterFields={[{ name: 'tipe', label: 'Tipe', options: tipeOptions, width: 220 }, { name: 'branch', label: 'Branch', options: branchOptions, width: 200 }]}
                 tableProps={{ rowKey: 'key' }}
                 columns={columns}
                 fields={fields}
@@ -168,13 +180,14 @@ function DetailModal({ row, toggle, tipeBadge }) {
             ['Kode Lokasi', r.kode_lokasi], ['Nama Lokasi', r.nama], ['Mitra / Pemilik', strip(r.nama_mitra)], ['Alamat', r.alamat],
             ['Tlp Lokasi', strip(r.tlp_lokasi)], ['Tlp Owner', strip(r.tlp_owner)], ['ID Grup WA', strip(r.group_wa)],
             ['Jumlah Area', angka(r.jumlah_area)], ['Jumlah Pelanggan Aktif', angka(r.jumlah_pelanggan)],
-            ['Terima Cash', <StatusBadge key="cash" value={r.terima_cash} />], ['Admin Full', r.admin_full ? 'Ya' : 'Tidak'], ['Status', <StatusBadge key="st" value={r.status} />],
+            ['Terima Cash', <StatusBadge key="cash" value={r.terima_cash} />], ['Admin Full', r.admin_full ? 'Ya' : 'Tidak'],
+            ['Branch', strip(r.nama_branch)], ['Sales', strip(r.nama_sales)], ['Status', <StatusBadge key="st" value={r.status} />],
         ]
         : [
             [r.tipe === 'korporat' ? 'Nama Perusahaan' : 'Nama Instansi', r.nama], ['Alamat', r.alamat], ['Kapasitas', r.kapasitas], ['Harga / Bulan', rupiah(r.harga)],
             ...(r.tipe === 'korporat' ? [['Metro', strip(r.metro)], ['NIK', strip(r.nik)]] : []),
             ['NPWP', strip(r.npwp)], ['Dokumen', dokumen(r)], ['Tanggal Aktif', tanggal(r.tanggal_aktif)],
-            ['Jenis Tagihan', r.jns_tagihan === 'pascabayar' ? 'Pascabayar' : 'Prabayar'], ['Sales', strip(r.nama_sales)], ['Status', <StatusBadge key="st" value={r.status} />],
+            ['Jenis Tagihan', r.jns_tagihan === 'pascabayar' ? 'Pascabayar' : 'Prabayar'], ['Branch', strip(r.nama_branch)], ['Sales', strip(r.nama_sales)], ['Status', <StatusBadge key="st" value={r.status} />],
             ...(r.status === 'berhenti' ? [['Tanggal Berhenti', tanggal(r.tanggal_berhenti)]] : []),
         ];
     return (

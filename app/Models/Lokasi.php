@@ -6,6 +6,7 @@ use App\Support\TercatatAudit;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * tipe: reseller (mitra menjual kembali ke end user) atau retail (produk ISP sendiri / Shafa.net); ditambahkan lewat menu Data Klien.
  */
 #[Table('lokasi')]
-#[Fillable(['tipe', 'kode_lokasi', 'nama_lokasi', 'alamat_lokasi', 'tlp_lokasi', 'tlp_owner', 'nama_mitra', 'group_wa', 'terima_cash', 'admin_full', 'status'])]
+#[Fillable(['tipe', 'branch_id', 'sales_id', 'kode_lokasi', 'nama_lokasi', 'alamat_lokasi', 'tlp_lokasi', 'tlp_owner', 'nama_mitra', 'group_wa', 'terima_cash', 'admin_full', 'status'])]
 class Lokasi extends Model
 {
     use TercatatAudit;
@@ -34,6 +35,18 @@ class Lokasi extends Model
             'terima_cash' => 'boolean',
             'admin_full' => 'boolean',
         ];
+    }
+
+    /** Branch marketing yang membawa cabang ini. */
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    /** Sales (dari branch tersebut) yang membawa cabang ini. */
+    public function sales(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sales_id');
     }
 
     /** Akun user yang ditugaskan ke cabang ini. */

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Area;
+use App\Models\Branch;
 use App\Models\Lokasi;
 use App\Models\PajakCabang;
 use App\Models\Pelanggan;
@@ -14,9 +15,12 @@ class CabangTest extends TestCase
 {
     use RefreshDatabase;
 
+    private Branch $branch;
+
     protected function setUp(): void
     {
         parent::setUp();
+        $this->branch = Branch::factory()->create();
         $this->actingAs(User::factory()->create());
     }
 
@@ -158,7 +162,7 @@ class CabangTest extends TestCase
             'tipe' => 'reseller', 'kode_lokasi' => 'C001', 'nama_lokasi' => 'MSS Garut', 'alamat_lokasi' => 'Jl. Ciledug 10', 'tlp_lokasi' => '0262123456',
             'status' => 'aktif', 'terima_cash' => false,
             'ppn_persen' => 11, 'pph_persen' => 0.5, 'bhp_persen' => 0, 'uso_persen' => 0, 'admin_fee_tipe' => 'nominal', 'admin_fee' => 2500,
-            'metode_bagi_hasil' => 'persentase', 'nilai_bagi_hasil' => 20, ...$override,
+            'metode_bagi_hasil' => 'persentase', 'nilai_bagi_hasil' => 20, 'branch_id' => $this->branch->id, ...$override,
         ];
     }
 }

@@ -14,6 +14,9 @@ class HakAkses
 {
     public const SUPER_ADMIN = 'Super Admin';
 
+    /** Tim marketing branch yang membawa klien Data Klien; berbeda dengan role Sales (pelanggan rumahan). */
+    public const SALES_BRANCH = 'Sales Branch';
+
     public const AKSI = ['view' => 'Lihat', 'create' => 'Tambah', 'update' => 'Ubah', 'delete' => 'Hapus', 'export' => 'Export', 'import' => 'Import', 'approve' => 'Approve'];
 
     private const CRUD = ['view', 'create', 'update', 'delete'];
@@ -36,6 +39,7 @@ class HakAkses
         'kelola_data.kartu_member' => ['Kelola Data › Kartu Member', '/kelola-data/kartu-member', ['view', 'export']],
         'kelola_data.cabang' => ['Kelola Data › Cabang / Lokasi (tambah cabang lewat Data Klien)', '/kelola-data/cabang', ['view', 'update', 'delete']],
         'kelola_data.area' => ['Kelola Data › Area', '/kelola-data/area', self::CRUD],
+        'kelola_data.branch' => ['Kelola Data › Branch Marketing (tim sales per branch; dipilih saat menambah Data Klien; khusus user pusat)', '/kelola-data/branch', self::CRUD],
         'kelola_data.pajak' => ['Kelola Data › Pengaturan Pajak', '/kelola-data/pajak', ['view', 'update']],
         'kelola_data.paket' => ['Kelola Data › Paket Pelanggan', '/kelola-data/paket', self::CRUD],
         'kelola_data.router' => ['Kelola Data › Router', '/kelola-data/router', self::CRUD],
@@ -67,6 +71,7 @@ class HakAkses
         'Admin' => 'Admin operasional pusat',
         'Mitra' => 'Pemilik / pengelola cabang',
         'Sales' => 'Registrasi pelanggan baru',
+        self::SALES_BRANCH => 'Tim marketing branch: membawa klien (cabang, korporat, instansi) di Data Klien',
         'Teknisi' => 'Instalasi & gangguan',
         'Direktur' => 'Monitoring laporan & rekap seluruh cabang (hanya lihat & export laporan)',
         'Manajemen' => 'Monitoring laporan & rekap seluruh cabang (hanya lihat)',
@@ -104,6 +109,8 @@ class HakAkses
             'Mitra' => [...self::untukMenu(['dashboard', 'dashboard_cabang', 'tiket', 'laporan', 'laporan.mitra', 'transaksi.penarikan', 'transaksi.setor', 'transaksi.pengeluaran'], ['view', 'create', 'update']),
                 ...self::untukMenu(['payment_gateway', 'kelola_data.notifikasi'])],
             'Sales' => ['dashboard.view', 'pelanggan.data.view', 'pelanggan.data.create'],
+            // Cukup bisa login dulu; laporan branch menyusul
+            self::SALES_BRANCH => ['dashboard.view'],
             'Teknisi' => ['dashboard.view', 'pelanggan.data.view', 'pelanggan.on.view', 'pelanggan.off.view', 'tiket.view', 'tiket.update'],
             'Direktur' => [...self::untukMenu(self::MENU_MONITORING, ['view']), ...self::untukMenu([...self::LAPORAN_MONITORING, 'income_summary'], ['export']), 'logs.view'],
             'Manajemen' => [...self::untukMenu(self::MENU_MONITORING, ['view']), ...self::untukMenu(self::LAPORAN_MONITORING, ['export'])],

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Branch;
 use App\Models\Lokasi;
 use App\Models\PelangganInstansi;
 use App\Models\User;
@@ -15,11 +16,14 @@ class DataPelangganTest extends TestCase
 {
     use RefreshDatabase;
 
+    private Branch $branch;
+
     protected function setUp(): void
     {
         parent::setUp();
         Storage::fake('local');
         $this->actingAs(User::factory()->create());
+        $this->branch = Branch::factory()->create(['nama' => 'Branch Garut']);
     }
 
     public function test_index_lists_branches_and_institutions_and_filters_by_type(): void
@@ -124,28 +128,40 @@ class DataPelangganTest extends TestCase
         $this->assertNull($pelanggan->fresh()->tanggal_berhenti);
     }
 
-    public function test_customer_can_be_assigned_to_an_active_sales_user(): void
+    public function test_client_is_assigned_to_a_branch_and_an_active_sales_of_that_branch(): void
     {
-        $sales = User::factory()->peran('Sales')->create(['name' => 'Rina Sales']);
-        $nonaktif = User::factory()->peran('Sales')->create(['name' => 'Dodi Lama', 'status' => 'nonaktif']);
-        $teknisi = User::factory()->peran('Teknisi')->create();
+        $sales = User::factory()->peran('Sales Branch')->create(['name' => 'Rina Sales', 'branch_id' => $this->branch->id]);
+        $nonaktif = User::factory()->peran('Sales Branch')->create(['name' => 'Dodi Lama', 'status' => 'nonaktif', 'branch_id' => $this->branch->id]);
+        // Sales pelanggan rumahan (role Sales) bukan tim branch walau kolom branch-nya terisi
+        $salesRumahan = User::factory()->peran('Sales')->create(['name' => 'Agus Rumahan', 'branch_id' => $this->branch->id]);
+        $bandung = Branch::factory()->create(['nama' => 'Branch Bandung']);
+        $salesBandung = User::factory()->peran('Sales Branch')->create(['name' => 'Sari Bandung', 'branch_id' => $bandung->id]);
+        $teknisi = User::factory()->peran('Teknisi')->create(['branch_id' => $this->branch->id]);
 
-        $this->get('/data-pelanggan')->assertInertia(fn ($page) => $page->where('salesOptions', [['value' => $sales->id, 'label' => 'Rina Sales']]));
-        $this->postJson('/data-pelanggan/instansi', $this->data(['sales_id' => $teknisi->id]))->assertStatus(422)
-            ->assertJsonValidationErrors(['sales_id' => 'Sales tidak valid']);
-        $this->postJson('/data-pelanggan/instansi', $this->data(['sales_id' => $nonaktif->id]))->assertStatus(422);
+        $this->get('/data-pelanggan')->assertInertia(fn ($page) => $page
+            ->where('salesOptions.0', ['value' => $nonaktif->id, 'label' => 'Dodi Lama (nonaktif)', 'branch_id' => $this->branch->id, 'aktif' => false])
+            ->where('salesOptions.1', ['value' => $sales->id, 'label' => 'Rina Sales', 'branch_id' => $this->branch->id, 'aktif' => true])
+            ->has('salesOptions', 3)->has('branchOptions', 2));
+        $this->postJson('/data-pelanggan/instansi', $this->data(['branch_id' => null]))->assertStatus(422)->assertJsonValidationErrors(['branch_id' => 'Branch wajib diisi']);
+        foreach ([$teknisi, $salesRumahan, $nonaktif, $salesBandung] as $bukan) {
+            $this->postJson('/data-pelanggan/instansi', $this->data(['sales_id' => $bukan->id]))->assertStatus(422)
+                ->assertJsonValidationErrors(['sales_id' => 'Sales harus anggota aktif branch yang dipilih']);
+        }
 
         $this->postJson('/data-pelanggan/instansi', $this->data(['sales_id' => $sales->id]))->assertOk();
         $pelanggan = PelangganInstansi::sole();
-        $this->assertSame($sales->id, $pelanggan->sales_id);
-        $this->get('/data-pelanggan?tipe=korporat')->assertInertia(fn ($page) => $page->where('rows.0.nama_sales', 'Rina Sales'));
+        $this->assertSame([$this->branch->id, $sales->id], [$pelanggan->branch_id, $pelanggan->sales_id]);
+        $this->get('/data-pelanggan?tipe=korporat')->assertInertia(fn ($page) => $page->where('rows.0.nama_sales', 'Rina Sales')->where('rows.0.nama_branch', 'Branch Garut'));
+        $this->get("/data-pelanggan?branch={$bandung->id}")->assertInertia(fn ($page) => $page->has('rows', 0));
 
-        // Sales yang sudah nonaktif tetap tersimpan saat data lain diubah
+        // Sales yang sudah nonaktif tetap tersimpan saat data lain diubah, selama branch-nya tidak diganti
         $pelanggan->update(['sales_id' => $nonaktif->id]);
         $this->putJson("/data-pelanggan/instansi/{$pelanggan->id}", $this->data(['nama' => 'PT Maju Abadi', 'sales_id' => $nonaktif->id]))->assertOk();
         $this->assertSame([$nonaktif->id, 'PT Maju Abadi'], [$pelanggan->fresh()->sales_id, $pelanggan->fresh()->nama]);
-        $this->putJson("/data-pelanggan/instansi/{$pelanggan->id}", $this->data(['sales_id' => '']))->assertOk();
-        $this->assertNull($pelanggan->fresh()->sales_id);
+        $this->putJson("/data-pelanggan/instansi/{$pelanggan->id}", $this->data(['branch_id' => $bandung->id, 'sales_id' => $nonaktif->id]))->assertStatus(422)
+            ->assertJsonValidationErrors('sales_id');
+        $this->putJson("/data-pelanggan/instansi/{$pelanggan->id}", $this->data(['branch_id' => $bandung->id, 'sales_id' => '']))->assertOk();
+        $this->assertSame([$bandung->id, null], [$pelanggan->fresh()->branch_id, $pelanggan->fresh()->sales_id]);
     }
 
     public function test_destroy_removes_customer_and_documents(): void
@@ -213,7 +229,7 @@ class DataPelangganTest extends TestCase
         return [
             'tipe' => 'korporat', 'nama' => 'PT Maju Jaya', 'alamat' => 'Jl. Ahmad Yani 1, Garut', 'kapasitas' => '100 Mbps', 'harga' => 15000000,
             'metro' => 'Metro-01', 'nik' => '3205010101010001', 'tanggal_aktif' => '2026-11-01', 'jns_tagihan' => 'pascabayar', 'status' => 'berlangganan',
-            ...$override,
+            'branch_id' => $this->branch->id, ...$override,
         ];
     }
 }

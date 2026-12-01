@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\User;
 use App\Services\AkunPelanggan;
 use App\Support\Audit;
@@ -24,7 +25,8 @@ class UserController extends Controller
     {
         return Inertia::render('User/Manajemen', [
             // Akun pelanggan dikelola di menu User › Akun Pelanggan
-            'rows' => User::withoutRole(AkunPelanggan::ROLE)->with(['roles:id,name', 'lokasi:id,nama_lokasi'])->orderBy('name')->get()->map(fn (User $u) => $u->toBaris()),
+            'rows' => User::withoutRole(AkunPelanggan::ROLE)->with(['roles:id,name', 'lokasi:id,nama_lokasi', 'branch:id,nama'])->orderBy('name')->get()->map(fn (User $u) => $u->toBaris()),
+            'branchOptions' => BranchController::pilihan(),
             'roleOptions' => Role::where('name', '!=', AkunPelanggan::ROLE)->orderBy('name')->pluck('name')->map(fn ($r) => ['value' => $r, 'label' => $r]),
         ]);
     }
@@ -92,6 +94,8 @@ class UserController extends Controller
             'role' => ['required', Rule::exists('roles', 'name')->where('guard_name', 'web'), Rule::notIn([AkunPelanggan::ROLE])],
             // Kosong = semua cabang
             'id_lokasi' => ['nullable', 'integer', 'exists:lokasi,id'],
+            // Tim branch marketing: wajib untuk role Sales Branch, diabaikan untuk role lain
+            'branch_id' => ['nullable', 'required_if:role,'.HakAkses::SALES_BRANCH, 'integer', 'exists:branch,id'],
             'password' => [$user ? 'nullable' : 'required', 'string', 'min:8', 'max:100', 'regex:/[A-Za-z]/', 'regex:/[0-9]/'],
             'status' => ['required', 'in:aktif,nonaktif'],
         ], [
@@ -100,11 +104,15 @@ class UserController extends Controller
             'password.regex' => 'Password harus berisi huruf dan angka',
         ], [
             'nama' => 'Nama', 'username' => 'Username', 'email' => 'Email', 'tlp' => 'Tlp', 'role' => 'Role',
-            'id_lokasi' => 'Akses cabang', 'password' => 'Password', 'status' => 'Status',
+            'id_lokasi' => 'Akses cabang', 'branch_id' => 'Branch', 'password' => 'Password', 'status' => 'Status',
         ]);
 
         // Dropdown mengirim string; kosong = semua cabang
         $data['id_lokasi'] = filled($data['id_lokasi'] ?? null) ? (int) $data['id_lokasi'] : null;
+        $data['branch_id'] = $data['role'] === HakAkses::SALES_BRANCH ? (int) $data['branch_id'] : null;
+        if ($data['branch_id'] && $data['branch_id'] !== $user?->branch_id && Branch::whereKey($data['branch_id'])->value('status') !== 'aktif') {
+            throw ValidationException::withMessages(['branch_id' => 'Branch ini sudah tidak aktif']);
+        }
         $saya = $request->user();
         if ($data['role'] === HakAkses::SUPER_ADMIN && ! $saya->isSuperAdmin()) {
             throw ValidationException::withMessages(['role' => 'Hanya Super Admin yang bisa memberi role Super Admin']);

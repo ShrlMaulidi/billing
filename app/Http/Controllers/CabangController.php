@@ -59,9 +59,9 @@ class CabangController extends Controller
     {
         $this->pastikanCabang($request, $lokasi->id);
         $data = $this->validated($request, $lokasi);
-        // Admin Full menentukan ke mana uang payment gateway masuk, tipe adalah klasifikasi pusat: hanya user semua cabang yang boleh mengubahnya
+        // Admin Full (tujuan uang payment gateway), tipe, serta branch & sales yang membawa cabang adalah data pusat: hanya user semua cabang yang boleh mengubahnya
         if ($request->user()->id_lokasi !== null) {
-            unset($data['admin_full'], $data['tipe']);
+            unset($data['admin_full'], $data['tipe'], $data['branch_id'], $data['sales_id']);
         }
         $lokasi->update($data);
 
@@ -106,10 +106,12 @@ class CabangController extends Controller
             'terima_cash' => ['boolean'],
             'admin_full' => ['boolean'],
             'status' => ['required', 'in:aktif,tidak_aktif'],
+            // Branch & sales yang membawa cabang: wajib saat tambah dari Data Klien; form Kelola Data › Cabang tidak mengirimnya
+            ...BranchController::aturanKlien($request, $lokasi, wajib: $lokasi === null),
             ...($tarif ? PajakCabang::aturan($request->all()) : []),
         ], $this->pesanValidasi(), [
             'tipe' => 'Tipe klien', 'kode_lokasi' => 'Kode lokasi', 'nama_lokasi' => 'Nama lokasi', 'alamat_lokasi' => 'Alamat', 'tlp_lokasi' => 'Tlp lokasi',
-            'tlp_owner' => 'Tlp owner', 'nama_mitra' => 'Mitra / pemilik', 'group_wa' => 'ID grup WA', 'admin_full' => 'Admin Full', 'status' => 'Status',
+            'tlp_owner' => 'Tlp owner', 'nama_mitra' => 'Mitra / pemilik', 'group_wa' => 'ID grup WA', 'admin_full' => 'Admin Full', 'status' => 'Status', 'branch_id' => 'Branch', 'sales_id' => 'Sales',
             ...PajakCabang::ATRIBUT,
         ]);
     }
